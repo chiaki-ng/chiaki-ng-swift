@@ -74,6 +74,7 @@ permissions need validation.
 
 - ``GameInvitationsBridge``
 - ``PSNMessagesBridge``
+- ``PartyVoiceBridge``
 - ``PSNTrophiesBridge``
 - ``SessionSharingBridge``
 - ``NatTypeBridge``

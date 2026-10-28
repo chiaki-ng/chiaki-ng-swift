@@ -14,7 +14,7 @@ public enum AlertsPanel: Equatable, Sendable {
 
 /// Owns what PSN tells the selected account as it happens: game and party invitations and messages from the account's
 /// push channel, the game and party invitations listed when the Notifications panel opens, the unseen count, which
-/// of them raise an alert, and a home PS5 joining a party.
+/// of them raise an alert, a home PS5 joining a party, and the party voice chat this device joins.
 ///
 /// The watch and the listing each move through their own state machine, and every completion carries the
 /// operation that started it, so an answer for an earlier account or listing never lands. Alerts pass a
@@ -240,6 +240,15 @@ public enum AlertsPanel: Equatable, Sendable {
         /// Where the latest party join on a home PS5 stands.
         public var homeJoin = HomeJoin.idle
 
+        /// The party voice chat this device is in or joining.
+        public var voice = PartyVoiceMachine()
+
+        /// The account the voice chat runs as.
+        public var voiceProfile: ProfileID?
+
+        /// Whether this device can join parties' voice chats, checked when the panel opens.
+        public var voiceAvailable = false
+
         /// The conversations or the conversation shown in place of the list.
         @Presents public var destination: Destination.State?
 
@@ -342,6 +351,24 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The home PS5 join started by an operation finished, with why it failed or `nil`.
         case homeJoinFinished(UUID, CloudInvitationFailure?)
 
+        /// The person asked to join a party's voice chat on this device.
+        case joinVoice(String)
+
+        /// The person asked to leave the party voice chat.
+        case leaveVoice
+
+        /// The person muted or unmuted the microphone in the party voice chat.
+        case muteVoice(Bool)
+
+        /// The person dismissed the notice of an ended voice chat.
+        case dismissVoice
+
+        /// The microphone permission answer for a voice visit.
+        case voicePermission(UUID, Bool)
+
+        /// A voice visit reported something.
+        case voiceEvent(UUID, PartyVoiceEvent)
+
         /// The person asked to play on the home PS5 that joined a game, with Remote Play.
         case playOn(HardwareID)
 
@@ -397,6 +424,9 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The latest party join.
         case homeJoin
 
+        /// The party voice chat.
+        case voice
+
         /// The wait before an ended watch starts again.
         case rewatch
 
@@ -408,6 +438,7 @@ public enum AlertsPanel: Equatable, Sendable {
     public static let itemLimit = 50
 
     @Dependency(\.streamSession) private var client
+    @Dependency(\.partyVoice) private var partyVoice
     @Dependency(\.platform) private var platform
     @Dependency(\.uuid) private var uuid
     @Dependency(\.date.now) private var now
@@ -465,6 +496,7 @@ public enum AlertsPanel: Equatable, Sendable {
                 return .none
             case .opened:
                 state.panel = .open
+                state.voiceAvailable = partyVoice.available()
                 state.unseen = 0
                 let waits = forgetHeldMessages(&state)
                 let permission: Effect<Action> = .run { [platform] send in
@@ -525,6 +557,33 @@ public enum AlertsPanel: Equatable, Sendable {
                 }
                 state.homeJoin = .failed(session: session, console: console, failure)
                 return note("Alerts: the party join failed: \(failure)")
+            case .joinVoice(let session):
+                guard let profile = state.watch.profile, state.voiceAvailable else {
+                    return .none
+                }
+                if state.voice.phase.visit == nil {
+                    state.voiceProfile = profile
+                }
+                return voice(.join(uuid(), partyID: session), state: &state)
+            case .leaveVoice:
+                return voice(.leave, state: &state)
+            case .muteVoice(let muted):
+                return voice(.mute(muted), state: &state)
+            case .dismissVoice:
+                return voice(.dismiss, state: &state)
+            case let .voicePermission(visit, granted):
+                return voice(.permission(visit, granted: granted), state: &state)
+            case let .voiceEvent(visit, event):
+                switch event {
+                case .status(let status):
+                    return voice(.status(visit, status), state: &state)
+                case .ended(let problem):
+                    let effect = voice(.ended(visit, problem), state: &state)
+                    return .merge(
+                        effect,
+                        note("Alerts: the party voice chat ended: \(String(describing: problem))")
+                    )
+                }
             case let .setMuted(sender, muted):
                 var settings = state.alertSettings
                 settings.setMuted(sender, muted)
@@ -569,12 +628,50 @@ public enum AlertsPanel: Equatable, Sendable {
         .ifLet(\.$destination, action: \.destination)
     }
 
+    private func voice(_ event: PartyVoiceMachine.Event, state: inout State) -> Effect<Action> {
+        let commands = state.voice.handle(event)
+        guard let profile = state.voiceProfile else {
+            return .none
+        }
+        return .merge(commands.map { command in
+            switch command {
+            case .requestPermission(let visit):
+                Effect.run { [partyVoice] send in
+                    await send(.voicePermission(visit, partyVoice.requestMicrophone()))
+                }
+            case let .start(visit, party):
+                Effect.merge(
+                    note("Alerts: joining the party voice chat on this device"),
+                    .run { [partyVoice] send in
+                        for await reported in partyVoice.start(visit, profile, party) {
+                            await send(.voiceEvent(visit, reported))
+                        }
+                    }
+                    .cancellable(id: CancelID.voice, cancelInFlight: true)
+                )
+            case .stop(let visit):
+                Effect.run { [partyVoice] _ in
+                    partyVoice.leave(visit)
+                }
+            case let .setMuted(visit, muted):
+                Effect.run { [partyVoice] _ in
+                    partyVoice.setMuted(visit, muted)
+                }
+            }
+        })
+    }
+
     private func watch(_ profile: ProfileID?, state: inout State) -> Effect<Action> {
         if let profile, profile == state.watch.profile {
             guard case .ended = state.watch else {
                 return .none
             }
             return start(profile, state: &state)
+        }
+        let voiceStops = state.voiceProfile != nil && state.voiceProfile != profile
+        if voiceStops {
+            state.voice = PartyVoiceMachine()
+            state.voiceProfile = nil
         }
         state.items = []
         state.unseen = 0
@@ -586,7 +683,10 @@ public enum AlertsPanel: Equatable, Sendable {
         state.dropped = []
         state.foldedNotificationIDs = []
         state.clearingDropped = []
-        let waits = forgetHeldMessages(&state)
+        let forgotten = forgetHeldMessages(&state)
+        let waits: Effect<Action> = voiceStops
+            ? .merge(forgotten, .cancel(id: CancelID.voice))
+            : forgotten
         guard let profile else {
             guard state.watch != .off else {
                 return waits

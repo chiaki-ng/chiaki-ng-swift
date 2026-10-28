@@ -21,6 +21,7 @@ add_library(ChiakiBridge OBJECT bridge/opened.cpp bridge/runtime.cpp bridge/acco
     bridge/consoles/account_consoles_bridge.cpp
     bridge/consoles/game_invitations_bridge.cpp
     bridge/messages/messages_bridge.cpp
+    bridge/party/party_voice_bridge.cpp
     bridge/trophies/trophies_bridge.cpp
     bridge/sharing/session_sharing_bridge.cpp
     bridge/network/network_bridge.cpp

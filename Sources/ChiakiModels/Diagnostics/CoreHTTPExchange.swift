@@ -129,6 +129,9 @@ public enum CoreHTTPArea: CaseIterable, Equatable, Hashable, Sendable {
     /// Reading message conversations and sending text in them.
     case messages
 
+    /// Joining parties' voice chats and PSN's voice bridge.
+    case party
+
     /// Starting and running a stream.
     case play
 

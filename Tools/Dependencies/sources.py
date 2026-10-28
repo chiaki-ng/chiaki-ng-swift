@@ -21,13 +21,28 @@ SOURCES = {
              "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"),
     "miniupnpc": ("2.3.3", "https://miniupnp.tuxfamily.org/files/miniupnpc-2.3.3.tar.gz",
                   "d52a0afa614ad6c088cc9ddff1ae7d29c8c595ac5fdd321170a05f41e634bd1a"),
+    "libjuice": ("1.7.4", "https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.4.tar.gz",
+                 "95c088862aa1b88b73d62aa99577135010eb768fcafb252d13aa85a8515ef798"),
+    "libsrtp": ("2.8.1", "https://github.com/cisco/libsrtp/archive/refs/tags/v2.8.1.tar.gz",
+                "ef5569220749529d778013aae1178391d972570a2b4f7288dda22effa875b07c"),
+    "usrsctp": ("fec583d54493f879d2ae44a743423bf8a04371ab",
+                "https://github.com/paullouisageneau/usrsctp/archive/fec583d54493f879d2ae44a743423bf8a04371ab.tar.gz",
+                "e5c114afe73c9a0ec419fab5f5b3f63f3ce57b09b90d06ea85e63dca8aed3e7c"),
+    "plog": ("1.1.11", "https://github.com/SergiusTheBest/plog/archive/refs/tags/1.1.11.tar.gz",
+             "d60b8b35f56c7c852b7f00f58cbe9c1c2e9e59566c5b200512d0cdbb6309a7c2"),
+    "libdatachannel": ("0.24.6",
+                       "https://github.com/paullouisageneau/libdatachannel/archive/refs/tags/v0.24.6.tar.gz",
+                       "22a66aebebd8dae561d8e5181da96f2fcc203e067c5b2186c07b39af913464c0"),
     "SDL3": ("3.4.16", "https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz",
              "7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68"),
 }
 
 
 def filename(name):
-    return SOURCES[name][1].rsplit("/", 1)[1]
+    version, upstream, _ = SOURCES[name]
+    if "/archive/" in upstream:
+        return f"{name}-{version}.tar.gz"
+    return upstream.rsplit("/", 1)[1]
 
 
 def digest_of(path):

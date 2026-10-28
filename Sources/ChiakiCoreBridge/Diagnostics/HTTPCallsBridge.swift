@@ -237,6 +237,8 @@ public struct HTTPCallsBridge: Sendable {
             .trophies
         case .messages:
             .messages
+        case .party:
+            .party
         case .play:
             .play
         case .other:

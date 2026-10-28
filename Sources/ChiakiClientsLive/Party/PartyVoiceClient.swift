@@ -1,0 +1,138 @@
+import ChiakiClients
+import ChiakiCoreBridge
+import ChiakiModels
+import Foundation
+
+extension PartyVoiceClient {
+    /// The client over the core and this device's audio, finding each profile's PSN account in the app's
+    /// accounts.
+    ///
+    /// - Parameter accounts: The app's account service.
+    /// - Returns: The live client.
+    public static func live(_ accounts: AccountService) -> Self {
+        let bridge = PartyVoiceBridge()
+        let visits = PartyVoiceVisits()
+        return Self(
+            available: {
+                bridge.available
+            },
+            requestMicrophone: {
+                await PartyVoiceAudio.requestPermission()
+            },
+            start: { visit, profile, partyID in
+                AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation in
+                    let task = Task {
+                        guard let account = try? await accounts.accountID(of: profile.uuid) else {
+                            continuation.yield(.ended(.signedOut))
+                            continuation.finish()
+                            return
+                        }
+                        guard let audio = PartyVoiceAudio() else {
+                            continuation.yield(.ended(.unavailable))
+                            continuation.finish()
+                            return
+                        }
+                        guard let handle = visits.open(visit) else {
+                            continuation.yield(.ended(nil))
+                            continuation.finish()
+                            return
+                        }
+                        let events = bridge
+                            .visit(account: account, partyID: partyID, handle: handle) { samples in
+                                audio.play(samples)
+                            }
+                        var audioStarted = false
+                        for await event in events {
+                            if case .status(let status) = event, status.stage == .live, !audioStarted {
+                                audioStarted = audio.start { samples in
+                                    _ = bridge.sendMicrophone(handle: handle, samples: samples)
+                                }
+                            }
+                            continuation.yield(event)
+                        }
+                        audio.stop()
+                        visits.close(visit)
+                        continuation.finish()
+                    }
+                    continuation.onTermination = { _ in
+                        task.cancel()
+                    }
+                }
+            },
+            leave: { visit in
+                if let handle = visits.leave(visit) {
+                    bridge.leave(handle: handle)
+                }
+            },
+            setMuted: { visit, muted in
+                if let handle = visits.handle(of: visit) {
+                    bridge.setMuted(handle: handle, muted: muted)
+                }
+            }
+        )
+    }
+}
+
+/// The running visits' core handles, by the app's visit id.
+final class PartyVoiceVisits: @unchecked Sendable {
+    private let lock = NSLock()
+    private var next: UInt64 = 0
+    private var handles: [UUID: UInt64] = [:]
+    private var leaving: Set<UUID> = []
+
+    /// Gives a visit a new handle, unless it was asked to leave before it started.
+    ///
+    /// - Parameter visit: The app's visit id.
+    /// - Returns: The handle, or `nil` when the visit already left.
+    func open(_ visit: UUID) -> UInt64? {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        guard leaving.remove(visit) == nil else {
+            return nil
+        }
+        next &+= 1
+        handles[visit] = next
+        return next
+    }
+
+    /// Asks a visit to leave: the handle to tell the core when it runs, otherwise remembers the request for
+    /// ``open(_:)``.
+    ///
+    /// - Parameter visit: The app's visit id.
+    /// - Returns: The running visit's handle, or `nil` when it has not started.
+    func leave(_ visit: UUID) -> UInt64? {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        guard let handle = handles[visit] else {
+            leaving.insert(visit)
+            return nil
+        }
+        return handle
+    }
+
+    /// The handle of a running visit.
+    ///
+    /// - Parameter visit: The app's visit id.
+    /// - Returns: The handle, or `nil` when the visit is not running.
+    func handle(of visit: UUID) -> UInt64? {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return handles[visit]
+    }
+
+    /// Forgets a finished visit.
+    ///
+    /// - Parameter visit: The app's visit id.
+    func close(_ visit: UUID) {
+        lock.lock()
+        handles[visit] = nil
+        leaving.remove(visit)
+        lock.unlock()
+    }
+}

@@ -300,6 +300,15 @@ use its types without inheriting a framework or the C++ interoperability mode.
 - ``SessionLink``
 - ``InvitationTarget``
 
+### Party voice chat
+
+- ``PartyVoiceMachine``
+- ``PartyVoiceStatus``
+- ``PartyVoiceStage``
+- ``PartyVoiceProblem``
+- ``PartyVoiceMember``
+- ``PartyVoiceEvent``
+
 ### Network
 
 - ``NatType``

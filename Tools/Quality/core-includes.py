@@ -9,7 +9,7 @@ ROOTS = ["Sources", "lib", "Tests", "Tools", "Scripts"]
 EXCLUDED = [PROJECT / "lib" / "chiaki-ng-core"]
 TEST_ROOTS = [PROJECT / "Tests"]
 EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".m", ".mm", ".inl"}
-DOMAINS = ["users", "consoles", "catalog", "trophies", "play", "kakusan", "messages"]
+DOMAINS = ["users", "consoles", "catalog", "trophies", "play", "kakusan", "messages", "party"]
 FACES = {
     "libchiaking/chiaki_ng.hpp",
     "libchiaking/version.hpp",

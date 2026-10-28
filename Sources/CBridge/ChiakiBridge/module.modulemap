@@ -2,6 +2,7 @@ module ChiakiBridge {
     header "../../../lib/bridge/include/chiaki_bridge/core.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/consoles.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/messages.hpp"
+    header "../../../lib/bridge/include/chiaki_bridge/party.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/trophies.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/sharing.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/network.hpp"

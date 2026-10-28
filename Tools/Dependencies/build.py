@@ -10,13 +10,21 @@ import sys
 from sources import SOURCES, fetch
 
 PROJECT = Path(__file__).resolve().parents[2]
-BUILT = ("openssl", "nghttp2", "curl", "ffmpeg", "opus", "miniupnpc")
+BUILT = ("openssl", "nghttp2", "curl", "ffmpeg", "opus", "miniupnpc", "libjuice", "libsrtp", "usrsctp", "plog",
+         "libdatachannel")
 STATIC_OPTIONS = {
     "nghttp2": ["-DENABLE_LIB_ONLY=ON", "-DBUILD_STATIC_LIBS=ON", "-DENABLE_DOC=OFF"],
     "opus": ["-DOPUS_BUILD_TESTING=OFF", "-DOPUS_BUILD_PROGRAMS=OFF", "-DOPUS_INSTALL_PKG_CONFIG_MODULE=ON",
              "-DOPUS_INSTALL_CMAKE_CONFIG_MODULE=ON"],
     "miniupnpc": ["-DUPNPC_BUILD_STATIC=ON", "-DUPNPC_BUILD_SHARED=OFF", "-DUPNPC_BUILD_TESTS=OFF",
                   "-DUPNPC_BUILD_SAMPLE=OFF"],
+    "libjuice": ["-DNO_TESTS=ON", "-DNO_SERVER=ON", "-DUSE_NETTLE=OFF"],
+    "libsrtp": ["-DENABLE_OPENSSL=ON", "-DLIBSRTP_TEST_APPS=OFF", "-DENABLE_WARNINGS_AS_ERRORS=OFF"],
+    "usrsctp": ["-Dsctp_build_programs=OFF", "-Dsctp_build_shared_lib=OFF", "-Dsctp_inet=OFF", "-Dsctp_inet6=OFF",
+                "-Dsctp_werror=OFF", "-Dsctp_debug=OFF"],
+    "plog": ["-DPLOG_BUILD_SAMPLES=OFF", "-DPLOG_INSTALL=ON"],
+    "libdatachannel": ["-DUSE_SYSTEM_SRTP=ON", "-DUSE_SYSTEM_JUICE=ON", "-DUSE_SYSTEM_USRSCTP=ON",
+                       "-DUSE_SYSTEM_PLOG=ON", "-DNO_WEBSOCKET=ON", "-DNO_EXAMPLES=ON", "-DNO_TESTS=ON"],
 }
 EXCLUDED_PREFIXES = "/opt/homebrew;/usr/local;/opt/local"
 CROSS_SEARCH = [f"-DCMAKE_FIND_ROOT_PATH_MODE_{kind}=BOTH" for kind in ("PACKAGE", "LIBRARY", "INCLUDE")]

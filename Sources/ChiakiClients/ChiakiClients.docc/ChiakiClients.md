@@ -55,6 +55,7 @@ shared and saved files and the system's alerts.
 ### Cloud
 
 - ``PSNMessagesClient``
+- ``PartyVoiceClient``
 - ``PSNTrophiesClient``
 - ``CloudClient``
 

@@ -1,3 +1,4 @@
+import ChiakiClients
 @testable import ChiakiFeatures
 import ChiakiModels
 import ChiakiTestSupport
@@ -314,5 +315,101 @@ extension MenuFocusTests {
             plays.value == [cloudMarker]
         }
         #expect(plays.value == [cloudMarker])
+    }
+}
+
+@MainActor private func voicePanel(left: LockIsolated<Int>, mutes: LockIsolated<[Bool]>)
+    -> StoreOf<PSNAlertsFeature> {
+    var state = PSNAlertsFeature.State()
+    state.items = [
+        PSNAlertsFeature.Item(
+            id: "party:p-1",
+            kind: .party(PSNPartyAlert(sender: "Host", sessionID: "p-1")),
+            arrived: Date(timeIntervalSince1970: 0)
+        )
+    ]
+    state.watch = .watching(ProfileID(uuid: UUID(1)), UUID(0))
+    state.voiceAvailable = true
+    let status = PartyVoiceStatus(stage: .live, members: [
+        PartyVoiceMember(id: "1", onlineID: "me", isYou: true, heard: true, talking: false, muted: false),
+        PartyVoiceMember(id: "42", onlineID: "Host", isYou: false, heard: true, talking: true, muted: false)
+    ])
+    let store = Store(initialState: state) {
+        PSNAlertsFeature()
+    } withDependencies: {
+        $0.uuid = .incrementing
+        $0.settings = .inMemory()
+        $0.platform.notificationPermission = {
+            .allowed
+        }
+        $0.partyVoice = PartyVoiceClient(
+            available: {
+                true
+            },
+            requestMicrophone: {
+                true
+            },
+            start: { _, _, _ in
+                AsyncStream { continuation in
+                    continuation.yield(.status(status))
+                }
+            },
+            leave: { _ in
+                left.withValue {
+                    $0 += 1
+                }
+            },
+            setMuted: { _, muted in
+                mutes.withValue {
+                    $0.append(muted)
+                }
+            }
+        )
+    }
+    store.send(.settings(.appeared))
+    return store
+}
+
+extension MenuFocusTests {
+    @Test func aPartysVoiceChatIsJoinedMutedAndLeftWithTheController() async {
+        let left = LockIsolated(0)
+        let mutes = LockIsolated<[Bool]>([])
+        let store = voicePanel(left: left, mutes: mutes)
+        let closes = PanelCloses()
+        let harness = MenuFocusHarness(width: 600, height: 1100) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+                closes.count += 1
+            })
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send([.down, .down, .down, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase.status?.stage == .live
+        }
+        #expect(store.voice.phase.status?.stage == .live)
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            mutes.value == [true]
+        }
+        #expect(mutes.value == [true])
+        #expect(left.value == 0)
+        await harness.send([.right, .confirm])
+        await waitUntil(harness) {
+            left.value == 1
+        }
+        #expect(left.value == 1)
+        #expect(mutes.value == [true])
+        await harness.send(.back)
+        await waitUntil(harness) {
+            closes.count == 1
+        }
+        #expect(closes.count == 1)
     }
 }

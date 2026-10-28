@@ -4,7 +4,7 @@ import Testing
 @Test func theBridgeReachesTheCoreOnlyThroughItsFaces() throws {
     let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let faces = ["chiaki", "users", "consoles", "catalog", "trophies", "play", "kakusan", "messages"]
+    let faces = ["chiaki", "users", "consoles", "catalog", "trophies", "play", "kakusan", "messages", "party"]
         .flatMap {
             $0 == "chiaki"
                 ? ["libchiaking/chiaki_ng.hpp"]

@@ -449,6 +449,14 @@ Namespaces:
       EnumExtensibility: closed
     - Name: VideoVerdict
       EnumExtensibility: closed
+  - Name: party
+    Tags:
+    - Name: VoiceChatProblem
+      EnumExtensibility: closed
+    - Name: VoiceChatStage
+      EnumExtensibility: closed
+    - Name: VoiceJoinRefusal
+      EnumExtensibility: closed
   - Name: platform
     Tags:
     - Name: ConditionWaitStatus

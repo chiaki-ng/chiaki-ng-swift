@@ -321,6 +321,14 @@ Namespaces:
       Tags:
       - Name: Kind
         EnumExtensibility: closed
+  - Name: party
+    Tags:
+    - Name: VoiceChatProblem
+      EnumExtensibility: closed
+    - Name: VoiceChatStage
+      EnumExtensibility: closed
+    - Name: VoiceJoinRefusal
+      EnumExtensibility: closed
   - Name: platform
     Tags:
     - Name: ConditionWaitStatus

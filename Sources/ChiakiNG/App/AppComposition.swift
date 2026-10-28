@@ -125,6 +125,7 @@ final class AppComposition {
         .capturingMicrophone(light: input.microphoneLight)
         .reachingPSN(through: accounts, captures: cloudCaptures)
         values.psnMessages = .live(accounts)
+        values.partyVoice = .live(accounts)
         values.psnTrophies = .live(accounts)
         values.network = .live
         values.controllers = .native(input.backend, lights: input.lights)

@@ -17,6 +17,8 @@ extension CoreHTTPArea {
             .settingsRequestsAreaTrophies
         case .messages:
             .settingsRequestsAreaMessages
+        case .party:
+            "Party voice"
         case .play:
             .settingsRequestsAreaPlay
         case .other:
