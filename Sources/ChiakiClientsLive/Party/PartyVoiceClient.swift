@@ -51,7 +51,7 @@ extension PartyVoiceClient {
                 }
             },
             setMuted: { visit, muted in
-                if let handle = visits.handle(of: visit) {
+                visits.setMuted(visit, muted) { handle, muted in
                     bridge.setMuted(handle: handle, muted: muted)
                 }
             },
@@ -110,7 +110,9 @@ private func run(
                 continuation.finish()
                 return
             }
-            guard let handle = visits.open(visit) else {
+            guard let handle = visits.open(visit, mute: { handle, muted in
+                bridge.setMuted(handle: handle, muted: muted)
+            }) else {
                 continuation.yield(.ended(nil))
                 continuation.finish()
                 return
@@ -180,26 +182,54 @@ final class PartyVoiceVisits: @unchecked Sendable {
     private var next: UInt64 = 0
     private var handles: [UUID: UInt64] = [:]
     private var leaving: Set<UUID> = []
+    private var muting: [UUID: Bool] = [:]
 
-    /// Gives a visit a new handle, unless it was asked to leave before it started.
+    /// Gives a visit a new handle, unless it was asked to leave before it started, and passes on the microphone
+    /// mute asked for before it had one.
     ///
-    /// - Parameter visit: The app's visit id.
+    /// - Parameters:
+    ///   - visit: The app's visit id.
+    ///   - mute: Tells the core of a mute asked for before the handle existed; called with the lock held, so a
+    ///     later ``setMuted(_:_:apply:)`` comes after it.
     /// - Returns: The handle, or `nil` when the visit already left.
-    func open(_ visit: UUID) -> UInt64? {
+    func open(_ visit: UUID, mute: (UInt64, Bool) -> Void) -> UInt64? {
         lock.lock()
         defer {
             lock.unlock()
         }
+        let muted = muting.removeValue(forKey: visit)
         guard leaving.remove(visit) == nil else {
             return nil
         }
         next &+= 1
         handles[visit] = next
+        if let muted {
+            mute(next, muted)
+        }
         return next
     }
 
+    /// Mutes or unmutes a visit's microphone: at once through its handle, otherwise once ``open(_:mute:)`` gives
+    /// it one, so a mute asked for while the visit starts is not lost.
+    ///
+    /// - Parameters:
+    ///   - visit: The app's visit id.
+    ///   - muted: Whether to mute.
+    ///   - apply: Tells the core; called with the lock held, so the core hears the mutes in the order asked.
+    func setMuted(_ visit: UUID, _ muted: Bool, apply: (UInt64, Bool) -> Void) {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        guard let handle = handles[visit] else {
+            muting[visit] = muted
+            return
+        }
+        apply(handle, muted)
+    }
+
     /// Asks a visit to leave: the handle to tell the core when it runs, otherwise remembers the request for
-    /// ``open(_:)``.
+    /// ``open(_:mute:)``.
     ///
     /// - Parameter visit: The app's visit id.
     /// - Returns: The running visit's handle, or `nil` when it has not started.
@@ -243,6 +273,7 @@ final class PartyVoiceVisits: @unchecked Sendable {
         lock.lock()
         handles[visit] = nil
         leaving.remove(visit)
+        muting[visit] = nil
         lock.unlock()
     }
 }

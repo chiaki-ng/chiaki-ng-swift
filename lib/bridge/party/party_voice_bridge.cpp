@@ -95,8 +95,23 @@ class Visits {
   auto add(std::uint64_t handle,
            std::shared_ptr<libchiaking::party::VoiceChat> visit) -> bool {
     std::lock_guard lock{mutex_};
+    if (const auto muted = pending_mutes_.find(handle);
+        muted != pending_mutes_.end()) {
+      visit->set_microphone_muted(muted->second);
+      pending_mutes_.erase(muted);
+    }
     running_[handle] = std::move(visit);
     return pending_leaves_.erase(handle) > 0;
+  }
+
+  void set_microphone_muted(std::uint64_t handle, bool muted) {
+    std::lock_guard lock{mutex_};
+    const auto found = running_.find(handle);
+    if (found == running_.end()) {
+      pending_mutes_[handle] = muted;
+      return;
+    }
+    found->second->set_microphone_muted(muted);
   }
 
   void leave(std::uint64_t handle) {
@@ -130,6 +145,7 @@ class Visits {
   std::map<std::uint64_t, std::shared_ptr<libchiaking::party::VoiceChat>>
       running_;
   std::set<std::uint64_t> pending_leaves_;
+  std::map<std::uint64_t, bool> pending_mutes_;
 };
 
 template <class Open>
@@ -223,9 +239,7 @@ void PartyVoiceBridge::leave(std::uint64_t handle) {
 
 void PartyVoiceBridge::set_microphone_muted(std::uint64_t handle, bool muted) {
   Boundary::fenced(false, [&] {
-    if (const auto visit = Visits::shared().find(handle)) {
-      visit->set_microphone_muted(muted);
-    }
+    Visits::shared().set_microphone_muted(handle, muted);
     return true;
   });
 }

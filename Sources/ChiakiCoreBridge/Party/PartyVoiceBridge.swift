@@ -125,7 +125,7 @@ public struct PartyVoiceBridge: Sendable {
         chiaki_bridge.PartyVoiceBridge.leave(handle)
     }
 
-    /// Mutes or unmutes a running visit's microphone.
+    /// Mutes or unmutes a visit's microphone, at once when it runs, otherwise as soon as its core visit starts.
     ///
     /// - Parameters:
     ///   - handle: The visit's handle.
