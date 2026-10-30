@@ -215,7 +215,10 @@ auto PartyVoiceBridge::start_party(const Request& request,
 }
 
 void PartyVoiceBridge::leave(std::uint64_t handle) {
-  Visits::shared().leave(handle);
+  Boundary::fenced(false, [&] {
+    Visits::shared().leave(handle);
+    return true;
+  });
 }
 
 void PartyVoiceBridge::set_microphone_muted(std::uint64_t handle, bool muted) {
@@ -251,14 +254,16 @@ auto PartyVoiceBridge::send_microphone(std::uint64_t handle,
       count != libchiaking::party::VoiceChat::samples_per_frame) {
     return false;
   }
-  const auto visit = Visits::shared().find(handle);
-  if (!visit) {
-    return false;
-  }
-  return visit->send_microphone(
-      std::span<const std::int16_t,
-                libchiaking::party::VoiceChat::samples_per_frame>{
-          samples, libchiaking::party::VoiceChat::samples_per_frame});
+  return Boundary::fenced(false, [&]() -> bool {
+    const auto visit = Visits::shared().find(handle);
+    if (!visit) {
+      return false;
+    }
+    return visit->send_microphone(
+        std::span<const std::int16_t,
+                  libchiaking::party::VoiceChat::samples_per_frame>{
+            samples, libchiaking::party::VoiceChat::samples_per_frame});
+  });
 }
 
 }  // namespace chiaki_bridge

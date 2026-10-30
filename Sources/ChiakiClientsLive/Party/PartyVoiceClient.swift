@@ -78,6 +78,9 @@ extension PartyVoiceClient {
 /// starts the visit through `open`, starts the microphone once the visit is live, and stops the audio when the
 /// visit ends.
 ///
+/// Cancelling the returned stream asks the visit to leave rather than cancelling it, so the handle stays in
+/// `visits` until the core visit has left its party, and quitting meanwhile still waits for it.
+///
 /// - Parameters:
 ///   - visit: The app's visit id.
 ///   - profile: The profile the visit runs as.
@@ -95,7 +98,7 @@ private func run(
 ) -> AsyncStream<PartyVoiceEvent> {
     let bridge = PartyVoiceBridge()
     return AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation in
-        let task = Task {
+        Task {
             guard let account = try? await accounts.accountID(of: profile.uuid) else {
                 continuation.yield(.ended(.signedOut))
                 continuation.finish()
@@ -141,8 +144,13 @@ private func run(
             visits.close(visit)
             continuation.finish()
         }
-        continuation.onTermination = { _ in
-            task.cancel()
+        continuation.onTermination = { termination in
+            guard case .cancelled = termination else {
+                return
+            }
+            if let handle = visits.leave(visit) {
+                bridge.leave(handle: handle)
+            }
         }
     }
 }

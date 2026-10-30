@@ -416,9 +416,21 @@ struct PSNAlertsPanel: View {
     }
 
     /// Whether the running or latest voice chat belongs in the section below the Messages row rather than under
-    /// an invitation: a party the person started, or the one they rejoin.
+    /// an invitation: a party the person started, the one they rejoin, or one whose invitation is no longer listed,
+    /// such as after Clear all, so its controls never disappear while it runs.
     private var voiceIsOwn: Bool {
-        store.voice.phase.lastParty?.isOwn ?? false
+        guard let party = store.voice.phase.lastParty else {
+            return false
+        }
+        guard case .existing(let session) = party else {
+            return true
+        }
+        return !store.items.contains { item in
+            if case .party(let invitation) = item.kind {
+                return invitation.sessionID == session
+            }
+            return false
+        }
     }
 
     /// Whether an entry offers Reply: a message whose push named its conversation's thread.
@@ -707,7 +719,10 @@ struct PSNAlertsPanel: View {
         let phase = store.voice.phase
         if voiceIsOwn, phase.visit != nil {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Your party").font(.callout.weight(.semibold))
+                Text(phase.lastParty?.isOwn == true
+                    ? "Your party"
+                    : "Party voice chat")
+                    .font(.callout.weight(.semibold))
                 voiceDetails(phase, scrollID: nil)
             }
         } else if store.voiceAvailable, phase.visit == nil {

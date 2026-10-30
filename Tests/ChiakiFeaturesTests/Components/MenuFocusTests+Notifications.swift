@@ -412,6 +412,44 @@ extension MenuFocusTests {
         }
         #expect(closes.count == 1)
     }
+
+    @Test func aVoiceChatKeepsItsControlsWhenItsInvitationIsCleared() async {
+        let left = LockIsolated(0)
+        let mutes = LockIsolated<[Bool]>([])
+        let store = voicePanel(left: left, mutes: mutes)
+        let harness = MenuFocusHarness(width: 600, height: 1100) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {})
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send([.down, .down, .down, .down, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase.status?.stage == .live
+        }
+        #expect(store.voice.phase.status?.stage == .live)
+        await harness.pause(300)
+        await harness.send([.up, .up, .up, .up, .right, .confirm])
+        await waitUntil(harness) {
+            store.items.isEmpty
+        }
+        #expect(store.items.isEmpty)
+        await harness.pause(300)
+        await harness.send([.down, .down, .down, .confirm])
+        await waitUntil(harness) {
+            mutes.value == [true]
+        }
+        #expect(mutes.value == [true])
+        await harness.send([.right, .confirm])
+        await waitUntil(harness) {
+            left.value == 1
+        }
+        #expect(left.value == 1)
+    }
 }
 
 private final class StartedParty: Sendable {
