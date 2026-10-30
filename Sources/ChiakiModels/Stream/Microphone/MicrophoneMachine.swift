@@ -82,7 +82,7 @@ public struct MicrophoneMachine: Equatable, Sendable {
         case party(own: Choice)
 
         /// The game has the microphone: it is on, and presses mute and unmute it as usual. The user's own choice
-        /// from before returns when the claim ends.
+        /// from before returns when the claim ends, as the last press changed it.
         case game(own: Choice)
     }
 
@@ -191,10 +191,20 @@ public struct MicrophoneMachine: Equatable, Sendable {
     }
 
     private mutating func toggle(_ id: UUID) -> [Command] {
-        if case .party(let own) = claim {
+        switch claim {
+        case .party(let own):
             claim = .party(own: own.pressed)
             return []
+        case .game:
+            let commands = press(id)
+            claim = .game(own: Self.choice(phase))
+            return commands
+        case .none:
+            return press(id)
         }
+    }
+
+    private mutating func press(_ id: UUID) -> [Command] {
         switch phase {
         case .off, .denied, .failed:
             phase = .requestingPermission(id)
@@ -266,7 +276,9 @@ public struct MicrophoneMachine: Equatable, Sendable {
             claim = .game(own: own == .off
                 ? wanted
                 : own)
-            return apply(.unmuted, attempt: id)
+            return phase == .off
+                ? apply(.unmuted, attempt: id)
+                : []
         }
     }
 
@@ -301,6 +313,8 @@ public struct MicrophoneMachine: Equatable, Sendable {
     }
 
     /// Brings the capture to a choice: stops it for off, mutes it for muted, and unmutes or starts it for unmuted.
+    /// Muted stops a capture that is still starting, as starting unmutes the console microphone, and leaves a
+    /// stopped one off; neither sends anything.
     ///
     /// - Parameters:
     ///   - choice: The choice to bring the capture to.
@@ -326,6 +340,12 @@ public struct MicrophoneMachine: Equatable, Sendable {
         case (.muted, .live(let id, muted: false)):
             phase = .live(id, muted: true)
             return [.setMuted(id, true)]
+        case (.muted, .connecting(let id)):
+            phase = .off
+            return [.stopCapture(id)]
+        case (.muted, .requestingPermission):
+            phase = .off
+            return []
         default:
             return []
         }

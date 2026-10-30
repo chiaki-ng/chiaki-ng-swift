@@ -446,9 +446,9 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
 }
 
 @Test func theChannelNotesSayWhereTheMicrophoneGoes() {
-    #expect(PSNAlertsPanel.channelNote(.party, streaming: false).contains("stream's microphone stays off"))
-    #expect(PSNAlertsPanel.channelNote(.game, streaming: true).contains("You still hear the party"))
-    #expect(PSNAlertsPanel.channelNote(.game, streaming: false).contains("once a stream starts"))
+    #expect(PSNAlertsPanel.channelNote(.party).contains("stream's microphone stays off"))
+    #expect(PSNAlertsPanel.channelNote(.game).contains("you still hear it"))
+    #expect(PSNAlertsPanel.channelNote(.game).contains("only during a stream"))
     #expect(PSNAlertsPanel.otherChannel(.party) == .game)
     #expect(PSNAlertsPanel.otherChannel(.game) == .party)
     #expect(StreamMenuMicrophoneControl.heldNote(.unmuted).contains("turns on when you leave party voice"))

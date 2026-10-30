@@ -810,7 +810,7 @@ struct PSNAlertsPanel: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         if phase.status != nil {
-            Text(Self.channelNote(store.voice.voiceChannel, streaming: store.homeJoin.stream != .idle))
+            Text(Self.channelNote(store.voice.voiceChannel))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -839,7 +839,7 @@ struct PSNAlertsPanel: View {
                 .focusBorderShape(.capsule)
                 .accessibilityHint(store.voice.voiceChannel == .game
                     ? "Sets your microphone in the party for when you switch back to Party chat"
-                    : "")
+                    : "Mutes or unmutes you in the party")
                 channelButton
                 stopButton(.voiceLeave) {
                     focus = .refresh
@@ -1033,20 +1033,15 @@ struct PSNAlertsPanel: View {
 
     /// The line that says where the microphone goes on the channel picked.
     ///
-    /// - Parameters:
-    ///   - channel: The channel picked.
-    ///   - streaming: Whether a stream runs or is starting.
+    /// - Parameter channel: The channel picked.
     /// - Returns: The line.
-    static func channelNote(_ channel: VoiceChannel, streaming: Bool) -> String {
-        switch (channel, streaming) {
-        case (.party, _):
+    static func channelNote(_ channel: VoiceChannel) -> String {
+        switch channel {
+        case .party:
             "Party chat: the party hears you. The stream's microphone stays off while you're in party voice."
-        case (.game, true):
-            "Game chat: the game hears you through the stream's microphone. You still hear the party, but it "
-                + "can't hear you."
-        case (.game, false):
-            "Game chat: the party can't hear you, and you still hear it. Your microphone reaches the game once a "
-                + "stream starts."
+        case .game:
+            "Game chat: the party can't hear you, and you still hear it. The game hears you only during a stream, "
+                + "through the stream's microphone."
         }
     }
 

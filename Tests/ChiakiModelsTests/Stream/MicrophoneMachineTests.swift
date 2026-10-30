@@ -131,9 +131,7 @@ private let second = UUID()
     _ = machine.handle(.permission(first, granted: true))
     _ = machine.handle(.connected(first))
     #expect(machine.transmitting)
-    #expect(machine.handle(.toggle(second)) == [.setMuted(first, true)])
     #expect(machine.own == .off)
-    #expect(machine.handle(.toggle(second)) == [.setMuted(first, false)])
     #expect(machine.handle(.claim(.party, second)) == [.setMuted(first, true)])
     #expect(machine.handle(.claim(.game, second)) == [.setMuted(first, false)])
     #expect(machine.handle(.claim(nil, second)) == [.stopCapture(first)])
@@ -177,4 +175,26 @@ private let second = UUID()
     #expect(held.own == .unmuted)
     var off = MicrophoneMachine()
     #expect(off.handle(.restart(second)).isEmpty)
+}
+
+@Test func aMuteInGameIsTheChoiceKeptWhenPartyVoiceEnds() {
+    var machine = MicrophoneMachine(phase: .live(first, muted: false), claim: .game(own: .unmuted))
+    #expect(machine.handle(.toggle(second)) == [.setMuted(first, true)])
+    #expect(machine.own == .muted)
+    #expect(machine.handle(.claim(.party, second)).isEmpty)
+    #expect(machine.handle(.claim(nil, second)).isEmpty)
+    #expect(machine.phase == .live(first, muted: true))
+}
+
+@Test func aMutedChoiceStopsACaptureStillStartingWhenPartyVoiceEnds() {
+    var machine = MicrophoneMachine(phase: .connecting(first), claim: .game(own: .muted))
+    #expect(machine.handle(.claim(nil, second)) == [.stopCapture(first)])
+    #expect(machine.phase == .off)
+}
+
+@Test func theStartSettingUnderGameLeavesARunningMicrophoneAlone() {
+    var machine = MicrophoneMachine(phase: .live(first, muted: true), claim: .game(own: .off))
+    #expect(machine.handle(.preference(true, second)).isEmpty)
+    #expect(machine.phase == .live(first, muted: true))
+    #expect(machine.own == .unmuted)
 }

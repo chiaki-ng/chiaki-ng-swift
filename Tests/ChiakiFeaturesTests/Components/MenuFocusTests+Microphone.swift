@@ -193,18 +193,26 @@ extension MenuFocusTests {
         await harness.send([.right, .right, .up])
         await harness.pause(300)
         await harness.send(.confirm)
-        await harness.pause(200)
+        await waitUntil(harness) {
+            microphone.machine.own == .unmuted
+        }
         #expect(requests.value == 0)
         #expect(microphone.machine.own == .unmuted)
         await harness.send([.up, .right])
-        await harness.pause(200)
+        await waitUntil(harness) {
+            requests.value == 1
+        }
         #expect(microphone.voiceChannel == .game)
         #expect(requests.value == 1)
         await harness.send(.left)
-        await harness.pause(200)
+        await waitUntil(harness) {
+            microphone.voiceChannel == .party
+        }
         #expect(microphone.voiceChannel == .party)
         await harness.send([.down, .confirm])
-        await harness.pause(200)
+        await waitUntil(harness) {
+            microphone.machine.own == .muted
+        }
         #expect(requests.value == 1)
         #expect(microphone.machine.own == .muted)
     }
