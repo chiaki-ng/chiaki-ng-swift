@@ -76,3 +76,105 @@ private let second = UUID()
     #expect(failed.handle(.reset).isEmpty)
     #expect(failed.phase == .off)
 }
+
+@Test func partyVoiceMutesALiveMicrophoneAndLeavingUnmutesIt() {
+    var machine = MicrophoneMachine(phase: .live(first, muted: false))
+    #expect(machine.handle(.claim(.party, second)) == [.setMuted(first, true)])
+    #expect(machine.phase == .live(first, muted: true))
+    #expect(machine.claim == .party(own: .unmuted))
+    #expect(!machine.transmitting)
+    #expect(machine.handle(.claim(.party, second)).isEmpty)
+    #expect(machine.handle(.claim(nil, second)) == [.setMuted(first, false)])
+    #expect(machine.claim == .none)
+    #expect(machine.transmitting)
+}
+
+@Test func pressesWhilePartyVoiceHoldsTheMicrophoneOnlyChangeTheUsersOwnChoice() {
+    var machine = MicrophoneMachine(claim: .party(own: .off))
+    #expect(machine.handle(.toggle(first)).isEmpty)
+    #expect(machine.phase == .off)
+    #expect(machine.own == .unmuted)
+    #expect(machine.handle(.toggle(first)).isEmpty)
+    #expect(machine.own == .muted)
+    #expect(machine.handle(.toggle(first)).isEmpty)
+    #expect(machine.own == .unmuted)
+    #expect(machine.handle(.claim(nil, second)) == [.requestPermission(second)])
+    #expect(machine.phase == .requestingPermission(second))
+}
+
+@Test func leavingPartyVoiceWithoutAStreamStartsNothing() {
+    var machine = MicrophoneMachine(claim: .party(own: .unmuted))
+    #expect(machine.handle(.claim(nil, nil)).isEmpty)
+    #expect(machine.phase == .off)
+    #expect(machine.claim == .none)
+}
+
+@Test func partyVoiceStopsAStartingCaptureSoNothingLeaks() {
+    var machine = MicrophoneMachine(phase: .connecting(first))
+    #expect(machine.handle(.claim(.party, second)) == [.stopCapture(first)])
+    #expect(machine.phase == .off)
+    #expect(machine.own == .unmuted)
+    #expect(machine.handle(.connected(first)).isEmpty)
+    #expect(machine.phase == .off)
+
+    var asking = MicrophoneMachine(phase: .requestingPermission(first))
+    #expect(asking.handle(.claim(.party, second)).isEmpty)
+    #expect(asking.handle(.permission(first, granted: true)).isEmpty)
+    #expect(asking.phase == .off)
+    #expect(asking.own == .unmuted)
+}
+
+@Test func gameTurnsTheMicrophoneOnAndLeavingRestoresTheUsersChoiceOfOff() {
+    var machine = MicrophoneMachine(claim: .party(own: .off))
+    #expect(machine.handle(.claim(.game, first)) == [.requestPermission(first)])
+    #expect(machine.claim == .game(own: .off))
+    _ = machine.handle(.permission(first, granted: true))
+    _ = machine.handle(.connected(first))
+    #expect(machine.transmitting)
+    #expect(machine.handle(.toggle(second)) == [.setMuted(first, true)])
+    #expect(machine.own == .off)
+    #expect(machine.handle(.toggle(second)) == [.setMuted(first, false)])
+    #expect(machine.handle(.claim(.party, second)) == [.setMuted(first, true)])
+    #expect(machine.handle(.claim(.game, second)) == [.setMuted(first, false)])
+    #expect(machine.handle(.claim(nil, second)) == [.stopCapture(first)])
+    #expect(machine.phase == .off)
+    #expect(machine.claim == .none)
+}
+
+@Test func gameWithoutAStreamWaitsForTheStreamsStartSetting() {
+    var machine = MicrophoneMachine(claim: .party(own: .off))
+    #expect(machine.handle(.claim(.game, nil)).isEmpty)
+    #expect(machine.phase == .off)
+    #expect(machine.handle(.preference(false, first)) == [.requestPermission(first)])
+    #expect(machine.own == .off)
+}
+
+@Test func theStartSettingUnderPartyVoiceIsKeptForLaterAndStartsNothing() {
+    var machine = MicrophoneMachine(claim: .party(own: .off))
+    #expect(machine.handle(.preference(true, first)).isEmpty)
+    #expect(machine.phase == .off)
+    #expect(machine.own == .unmuted)
+    var without = MicrophoneMachine()
+    #expect(without.handle(.preference(false, first)).isEmpty)
+    #expect(without.handle(.preference(true, first)) == [.requestPermission(first)])
+}
+
+@Test func aStreamEndingForgetsTheOwnChoiceButKeepsTheClaim() {
+    var machine = MicrophoneMachine(phase: .live(first, muted: true), claim: .party(own: .unmuted))
+    #expect(machine.handle(.reset) == [.stopCapture(first)])
+    #expect(machine.claim == .party(own: .off))
+    var game = MicrophoneMachine(phase: .live(first, muted: false), claim: .game(own: .muted))
+    _ = game.handle(.reset)
+    #expect(game.claim == .game(own: .off))
+}
+
+@Test func aReconnectRestartsCaptureExceptWhilePartyVoiceHoldsIt() {
+    var machine = MicrophoneMachine(phase: .live(first, muted: false))
+    #expect(machine.handle(.restart(second)) == [.stopCapture(first), .requestPermission(second)])
+    var held = MicrophoneMachine(phase: .live(first, muted: true), claim: .party(own: .unmuted))
+    #expect(held.handle(.restart(second)) == [.stopCapture(first)])
+    #expect(held.phase == .off)
+    #expect(held.own == .unmuted)
+    var off = MicrophoneMachine()
+    #expect(off.handle(.restart(second)).isEmpty)
+}

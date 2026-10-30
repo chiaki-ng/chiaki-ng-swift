@@ -6,6 +6,10 @@ import Foundation
 /// The machine remembers the party the user started last, once its visit reports the session id, so it can be
 /// rejoined in the same session; a refused rejoin forgets it.
 ///
+/// While a visit joins or is live, the user picks which channel the microphone goes to (``Channel``). Game mutes the
+/// microphone in the voice chat, still hearing the party, and keeps the user's own mute to return to when they pick
+/// Party again. Each visit starts on Party.
+///
 /// Every asynchronous completion carries the visit id that started it, so a late report from an abandoned
 /// visit changes nothing. ``handle(_:)`` returns the commands the caller must carry out.
 public struct PartyVoiceMachine: Equatable, Sendable {
@@ -89,6 +93,16 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         }
     }
 
+    /// Which channel the microphone goes to.
+    public enum Channel: Equatable, Sendable {
+        /// The party hears the user, as the user's own mute allows.
+        case party
+
+        /// The game has the microphone, so the voice chat's microphone is held muted; the party is still heard.
+        /// The value is the user's own mute, which Mute changes and which returns on Party.
+        case game(partyMuted: Bool)
+    }
+
     /// Something that happened to the voice chat.
     public enum Event: Equatable, Sendable {
         /// The user asked to join an existing party's voice chat; the id names a new visit.
@@ -125,6 +139,9 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         /// ``toggleMute``.
         case toggleMemberMute(String)
 
+        /// The user picked which channel the microphone goes to.
+        case choose(VoiceChannel)
+
         /// The ended notice was seen; return to off.
         case dismiss
     }
@@ -157,6 +174,9 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     /// after a rejoin was refused.
     public private(set) var startedParty: String?
 
+    /// Which channel the microphone goes to.
+    public private(set) var channel = Channel.party
+
     /// The microphone state last asked for and not yet reported by the running visit.
     private var askedMicrophone: Bool?
 
@@ -171,6 +191,38 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     public init(phase: Phase = .off, startedParty: String? = nil) {
         self.phase = phase
         self.startedParty = startedParty
+    }
+
+    /// The channel picked, as a name.
+    public var voiceChannel: VoiceChannel {
+        switch channel {
+        case .party:
+            .party
+        case .game:
+            .game
+        }
+    }
+
+    /// The channel picked while a visit joins or is live, which the stream microphone follows, or `nil` when no
+    /// visit holds the microphone.
+    public var streamChannel: VoiceChannel? {
+        switch phase {
+        case .joining, .live:
+            voiceChannel
+        case .off, .requestingPermission, .leaving, .ended:
+            nil
+        }
+    }
+
+    /// The user's own mute in the voice chat, the one Mute shows: the reported state on Party, or the one kept
+    /// for Party while Game holds the microphone muted.
+    public var ownMicrophoneMuted: Bool {
+        switch channel {
+        case .party:
+            phase.status?.microphoneMuted ?? false
+        case .game(let partyMuted):
+            partyMuted
+        }
     }
 
     /// Applies an event.
@@ -199,6 +251,8 @@ public struct PartyVoiceMachine: Equatable, Sendable {
             toggleMute()
         case .toggleMemberMute(let member):
             toggleMemberMute(member)
+        case .choose(let picked):
+            choose(picked)
         case .dismiss:
             dismiss()
         }
@@ -208,6 +262,7 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         switch phase {
         case .off, .ended:
             phase = .requestingPermission(id, party: party)
+            channel = .party
             askedMicrophone = nil
             askedMembers = [:]
             return [.requestPermission(id)]
@@ -263,7 +318,18 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         case .left, .failed:
             break
         }
-        return []
+        return holdForGame()
+    }
+
+    /// Keeps the voice chat's microphone muted while Game has the microphone, as when a rejoin reports it
+    /// unmuted.
+    private mutating func holdForGame() -> [Command] {
+        guard case .game = channel, streamChannel != nil, let visit = phase.visit,
+              !(askedMicrophone ?? phase.status?.microphoneMuted ?? true) else {
+            return []
+        }
+        askedMicrophone = true
+        return [.setMuted(visit, true)]
     }
 
     private mutating func ended(_ id: UUID, _ problem: PartyVoiceProblem?) -> [Command] {
@@ -274,6 +340,7 @@ public struct PartyVoiceMachine: Equatable, Sendable {
             startedParty = nil
         }
         phase = .ended(problem, party: party)
+        channel = .party
         return []
     }
 
@@ -291,6 +358,10 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     }
 
     private mutating func mute(_ muted: Bool) -> [Command] {
+        if case .game = channel {
+            channel = .game(partyMuted: muted)
+            return []
+        }
         switch phase {
         case .joining(let id, _, _), .live(let id, _, _):
             askedMicrophone = muted
@@ -304,7 +375,27 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         guard let status = phase.status else {
             return []
         }
+        if case .game(let partyMuted) = channel {
+            return mute(!partyMuted)
+        }
         return mute(!(askedMicrophone ?? status.microphoneMuted))
+    }
+
+    private mutating func choose(_ picked: VoiceChannel) -> [Command] {
+        guard picked != voiceChannel, let status = phase.status, streamChannel != nil else {
+            return []
+        }
+        let muted = askedMicrophone ?? status.microphoneMuted
+        switch channel {
+        case .party:
+            channel = .game(partyMuted: muted)
+            return holdForGame()
+        case .game(let partyMuted):
+            channel = .party
+            return muted == partyMuted
+                ? []
+                : mute(partyMuted)
+        }
     }
 
     private mutating func toggleMemberMute(_ member: String) -> [Command] {

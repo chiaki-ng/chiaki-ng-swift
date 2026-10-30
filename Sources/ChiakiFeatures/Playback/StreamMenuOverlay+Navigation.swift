@@ -88,6 +88,9 @@ extension StreamMenuOverlay {
         }
         controls.append(.soundSpatial)
         if microphone?.available == true {
+            if microphone?.voiceChannel != nil {
+                controls.append(.soundVoiceChannel)
+            }
             controls.append(.soundMicrophone)
         }
         return controls

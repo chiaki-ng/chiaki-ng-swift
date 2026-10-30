@@ -474,6 +474,11 @@ public struct RootFeature {
                     .send(.library(.alerts(.streamChanged(stream))))
                 }
             })
+            .onChange(of: \.library.alerts.voice.streamChannel) { _, channel in
+                Reduce { _, _ in
+                    .send(.stream(.microphone(.voiceChannelChanged(channel))))
+                }
+            }
     }
 
     @ReducerBuilder<State, Action>

@@ -246,3 +246,21 @@ private func invitation() -> CloudGameInvitation {
     #expect(calls.voiceLeft.value.isEmpty)
     await store.skipInFlightEffects(strict: false)
 }
+
+@MainActor @Test func theVoiceChannelReachesTheStreamMicrophoneAndTheStreamMenuPicksItForPartyVoice() async {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    await store.send(.library(.alerts(.chooseVoiceChannel(.game))))
+    await store.receive(.stream(.microphone(.voiceChannelChanged(.game))))
+    #expect(store.state.stream.microphone.voiceChannel == .game)
+    await store.send(.stream(.microphone(.chooseVoiceChannel(.party))))
+    await store.receive(.stream(.microphone(.delegate(.voiceChannelChosen(.party)))))
+    await store.receive(.library(.alerts(.chooseVoiceChannel(.party))))
+    await store.receive(.stream(.microphone(.voiceChannelChanged(.party))))
+    #expect(store.state.library.alerts.voice.voiceChannel == .party)
+    #expect(store.state.stream.microphone.voiceChannel == .party)
+    await store.send(.library(.alerts(.leaveVoice)))
+    await store.receive(.stream(.microphone(.voiceChannelChanged(nil))))
+    #expect(store.state.stream.microphone.voiceChannel == nil)
+    await store.skipInFlightEffects(strict: false)
+}

@@ -27091,6 +27091,74 @@
         }
       }
     },
+    "playback.menu.microphoneGameChatLive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your voice is reaching the game. The party can’t hear you."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的声音正在传到游戏中。派对听不到你的声音。"
+          }
+        }
+      }
+    },
+    "playback.menu.microphoneHeldMuted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game under Voice chat to talk in the game. It comes back muted when you leave party voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”下选择“游戏”。 离开派对语音后，麦克风将恢复为静音。"
+          }
+        }
+      }
+    },
+    "playback.menu.microphoneHeldOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game under Voice chat to talk in the game. It stays off after you leave party voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”下选择“游戏”。 离开派对语音后，麦克风将保持关闭。"
+          }
+        }
+      }
+    },
+    "playback.menu.microphoneHeldUnmuted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game under Voice chat to talk in the game. It turns on when you leave party voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”下选择“游戏”。 离开派对语音后，麦克风将打开。"
+          }
+        }
+      }
+    },
     "playback.menu.microphoneHelp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28600,6 +28668,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此串流画面已关闭"
+          }
+        }
+      }
+    },
+    "playback.menu.voiceChannelGame" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game: the game hears you through the microphone. You still hear the party, but it can’t hear you."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "游戏：游戏通过麦克风听到你的声音。你仍能听到派对，但派对听不到你的声音。"
+          }
+        }
+      }
+    },
+    "playback.menu.voiceChannelParty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Party: the party voice chat on this Mac hears you, and the game doesn’t."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "派对：此 Mac 上的派对语音聊天能听到你的声音，游戏听不到。"
           }
         }
       }

@@ -184,3 +184,57 @@ private let live = PartyVoiceStatus(stage: .live, members: [
     #expect(!plain.mutedByYou)
     #expect(!plain.mutedYou)
 }
+
+private let mutedLive = PartyVoiceStatus(stage: .live, members: live.members, microphoneMuted: true)
+
+@Test func gameMutesThePartyAndPartyRestoresTheUsersOwnMute() {
+    var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), live))
+    #expect(machine.voiceChannel == .party)
+    #expect(machine.streamChannel == .party)
+    #expect(machine.handle(.choose(.game)) == [.setMuted(first, true)])
+    #expect(machine.channel == .game(partyMuted: false))
+    #expect(machine.streamChannel == .game)
+    #expect(machine.handle(.choose(.game)).isEmpty)
+    #expect(machine.handle(.status(first, mutedLive)).isEmpty)
+    #expect(!machine.ownMicrophoneMuted)
+    #expect(machine.handle(.choose(.party)) == [.setMuted(first, false)])
+    #expect(machine.channel == .party)
+}
+
+@Test func muteInGameChangesOnlyTheMuteKeptForParty() {
+    var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), mutedLive))
+    #expect(machine.handle(.choose(.game)).isEmpty)
+    #expect(machine.channel == .game(partyMuted: true))
+    #expect(machine.handle(.toggleMute).isEmpty)
+    #expect(machine.channel == .game(partyMuted: false))
+    #expect(!machine.ownMicrophoneMuted)
+    #expect(machine.handle(.mute(true)).isEmpty)
+    #expect(machine.ownMicrophoneMuted)
+    #expect(machine.handle(.choose(.party)).isEmpty)
+    #expect(machine.handle(.toggleMute) == [.setMuted(first, false)])
+}
+
+@Test func gameKeepsThePartyMutedWhenAReportSaysOtherwise() {
+    var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), live))
+    _ = machine.handle(.choose(.game))
+    #expect(machine.handle(.status(first, live)).isEmpty)
+    #expect(machine.handle(.status(first, mutedLive)).isEmpty)
+    #expect(machine.handle(.status(first, live)) == [.setMuted(first, true)])
+}
+
+@Test func theChannelIsOnlyOfferedWhileAVisitHoldsTheMicrophoneAndEachVisitStartsOnParty() {
+    var machine = PartyVoiceMachine()
+    #expect(machine.handle(.choose(.game)).isEmpty)
+    _ = machine.handle(.join(first, partyID: "p-1"))
+    #expect(machine.streamChannel == nil)
+    #expect(machine.handle(.choose(.game)).isEmpty)
+    _ = machine.handle(.permission(first, granted: true))
+    #expect(machine.streamChannel == .party)
+    #expect(machine.handle(.choose(.game)) == [.setMuted(first, true)])
+    _ = machine.handle(.leave)
+    #expect(machine.streamChannel == nil)
+    _ = machine.handle(.ended(first, nil))
+    #expect(machine.channel == .party)
+    _ = machine.handle(.join(second, partyID: "p-2"))
+    #expect(machine.channel == .party)
+}

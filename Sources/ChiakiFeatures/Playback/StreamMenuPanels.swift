@@ -122,6 +122,8 @@ enum StreamMenuControl: Hashable {
     case soundAudio3D
     /// The spatial audio picker.
     case soundSpatial
+    /// The choice of which channel the microphone goes to while party voice runs on this device.
+    case soundVoiceChannel
     /// The microphone mute control.
     case soundMicrophone
     /// One diagnostics overlay level, identified by its raw value.
@@ -737,9 +739,29 @@ private struct StreamMenuSoundControls: View {
             Text(.playbackMenuSoundSpatialAudioDetail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let microphone, microphone.available, let channel = microphone.voiceChannel {
+                StreamMenuDropdown(
+                    title: "Voice chat",
+                    options: VoiceChannel.allCases,
+                    optionTitle: \.name,
+                    selection: Binding {
+                        channel
+                    } set: { picked in
+                        microphone.send(.chooseVoiceChannel(picked))
+                    },
+                    target: .soundVoiceChannel,
+                    focus: focus,
+                    focused: focusedControl == .soundVoiceChannel
+                )
+                Text(StreamMenuMicrophoneControl.channelNote(channel))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let microphone, microphone.available {
                 StreamMenuMicrophoneControl(
                     phase: microphone.phase,
+                    claim: microphone.machine.claim,
                     toggle: {
                         microphone.send(.toggle)
                     },
@@ -839,6 +861,8 @@ private struct StreamMenuSoundControls: View {
 struct StreamMenuMicrophoneControl: View {
     /// The microphone's phase, which sets the button's title, symbol and status.
     let phase: MicrophoneMachine.Phase
+    /// What party voice asks of the microphone; while Party holds it, the button sets the user's own choice.
+    var claim = MicrophoneMachine.Claim.none
     /// Advances the microphone, the same as the microphone shortcut or the controller's mic button.
     let toggle: () -> Void
     /// The stream menu focus binding, or `nil` when the button is shown outside controller navigation.
@@ -871,7 +895,17 @@ struct StreamMenuMicrophoneControl: View {
     }
 
     private var title: LocalizedStringResource {
-        switch phase {
+        if case .party(let own) = claim {
+            switch own {
+            case .off:
+                return .playbackMenuMicrophoneTurnOn
+            case .unmuted:
+                return .playbackMenuMicrophoneMute
+            case .muted:
+                return .playbackMenuMicrophoneUnmute
+            }
+        }
+        return switch phase {
         case .off, .denied, .failed:
             .playbackMenuMicrophoneTurnOn
         case .requestingPermission, .connecting:
@@ -884,7 +918,10 @@ struct StreamMenuMicrophoneControl: View {
     }
 
     private var symbol: String {
-        switch phase {
+        if case .party = claim {
+            return "mic.slash"
+        }
+        return switch phase {
         case .off, .denied, .failed, .requestingPermission, .connecting:
             "mic"
         case .live(_, muted: true):
@@ -895,7 +932,13 @@ struct StreamMenuMicrophoneControl: View {
     }
 
     private var status: Text {
-        switch phase {
+        if case .party(let own) = claim {
+            return Text(Self.heldNote(own))
+        }
+        if case .game = claim, case .live(_, muted: false) = phase {
+            return Text(.playbackMenuMicrophoneGameChatLive)
+        }
+        return switch phase {
         case .off:
             Text(Self.offStatus)
         case .requestingPermission:
@@ -947,6 +990,34 @@ struct StreamMenuMicrophoneControl: View {
         #else
             return .playbackMenuMicrophoneDenied
         #endif
+    }
+
+    /// Explains what Party chat or Game chat does with the microphone.
+    ///
+    /// - Parameter channel: The channel picked.
+    /// - Returns: The line.
+    static func channelNote(_ channel: VoiceChannel) -> LocalizedStringResource {
+        switch channel {
+        case .party:
+            .playbackMenuVoiceChannelParty
+        case .game:
+            .playbackMenuVoiceChannelGame
+        }
+    }
+
+    /// Explains that party voice holds the stream microphone, and what returns once party voice ends.
+    ///
+    /// - Parameter own: The user's own choice, which the button changes.
+    /// - Returns: The line.
+    static func heldNote(_ own: MicrophoneMachine.Choice) -> String {
+        switch own {
+        case .off:
+            String(localized: .playbackMenuMicrophoneHeldOff)
+        case .unmuted:
+            String(localized: .playbackMenuMicrophoneHeldUnmuted)
+        case .muted:
+            String(localized: .playbackMenuMicrophoneHeldMuted)
+        }
     }
 
     /// Explains a microphone failure to the user.

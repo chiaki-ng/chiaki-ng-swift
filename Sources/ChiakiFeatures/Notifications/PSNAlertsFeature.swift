@@ -360,6 +360,10 @@ public enum AlertsPanel: Equatable, Sendable {
         /// whether they hear that member.
         case toggleVoiceMember(String)
 
+        /// The person picked which channel the microphone goes to while in the party voice chat: Party, or Game,
+        /// which mutes them in the voice chat and sends the stream's microphone to the console.
+        case chooseVoiceChannel(VoiceChannel)
+
         /// The person dismissed the notice of an ended voice chat.
         case dismissVoice
 
@@ -585,6 +589,8 @@ public enum AlertsPanel: Equatable, Sendable {
                 return voice(.toggleMute, state: &state)
             case .toggleVoiceMember(let member):
                 return voice(.toggleMemberMute(member), state: &state)
+            case .chooseVoiceChannel(let channel):
+                return voice(.choose(channel), state: &state)
             case .dismissVoice:
                 return voice(.dismiss, state: &state)
             case let .voicePermission(visit, granted):

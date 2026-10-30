@@ -378,10 +378,10 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
 
     let visit = UUID()
     #expect(PSNAlertsPanel.controlRows(.live(visit, party: .existing("p"), liveStatus)) == [
-        [.memberMute("42")], [.voiceMute, .voiceLeave, .voiceInvite]
+        [.memberMute("42")], [.voiceMute, .voiceChannel, .voiceLeave, .voiceInvite]
     ])
     #expect(PSNAlertsPanel.controlRows(.joining(visit, party: .existing("p"), liveStatus)) == [
-        [.voiceMute, .voiceLeave]
+        [.voiceMute, .voiceChannel, .voiceLeave]
     ])
     let three: [[PSNAlertsPanel.Focus]] = [
         [.memberMute("42")], [.memberMute("43")], [.memberMute("44")], [.voiceMute, .voiceLeave, .voiceInvite]
@@ -414,4 +414,43 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
         handoff: nil,
         rejoinOffered: false
     ) == .refresh)
+}
+
+@MainActor @Test func gameChatMutesTheVoiceChatAndPartyChatBringsTheOwnMuteBack() async {
+    let script = VoiceScript()
+    let store = voiceStore(script)
+    await store.send(.watch(profile))
+    await store.send(.opened)
+    await store.send(.joinVoice("p-1"))
+    await store.receive(\.voicePermission)
+    script.continuation.yield(.status(liveStatus))
+    await store.receive(\.voiceEvent)
+    #expect(store.state.voice.streamChannel == .party)
+    await store.send(.chooseVoiceChannel(.game))
+    #expect(store.state.voice.streamChannel == .game)
+    #expect(script.muted.value == [true])
+    await store.send(.toggleVoiceMute)
+    #expect(script.muted.value == [true])
+    #expect(store.state.voice.ownMicrophoneMuted)
+    await store.send(.toggleVoiceMute)
+    await store.send(.chooseVoiceChannel(.party))
+    #expect(script.muted.value == [true, false])
+    await store.send(.chooseVoiceChannel(.game))
+    await store.send(.leaveVoice)
+    #expect(store.state.voice.streamChannel == nil)
+    script.continuation.yield(.ended(nil))
+    script.continuation.finish()
+    await store.receive(\.voiceEvent)
+    #expect(store.state.voice.voiceChannel == .party)
+    await store.send(.watch(nil))
+}
+
+@Test func theChannelNotesSayWhereTheMicrophoneGoes() {
+    #expect(PSNAlertsPanel.channelNote(.party, streaming: false).contains("stream's microphone stays off"))
+    #expect(PSNAlertsPanel.channelNote(.game, streaming: true).contains("You still hear the party"))
+    #expect(PSNAlertsPanel.channelNote(.game, streaming: false).contains("once a stream starts"))
+    #expect(PSNAlertsPanel.otherChannel(.party) == .game)
+    #expect(PSNAlertsPanel.otherChannel(.game) == .party)
+    #expect(StreamMenuMicrophoneControl.heldNote(.unmuted).contains("turns on when you leave party voice"))
+    #expect(StreamMenuMicrophoneControl.heldNote(.off).contains("stays off"))
 }

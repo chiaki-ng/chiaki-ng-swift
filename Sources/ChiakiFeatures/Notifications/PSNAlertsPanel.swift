@@ -12,14 +12,16 @@ import SwiftUI
 /// under a party invitation or a joinable game invitation, a Play button once a PS5 joined a game, the switches for
 /// which kinds raise an alert, and the muted senders. A party invitation also offers to join its voice chat on this
 /// device; once joined, the entry lists the party's members, each other member with a Mute or Unmute button once
-/// live and a note when they muted the person, then Mute, Leave and, once live, Invite in one row.
+/// live and a note when they muted the person, then Mute, the Party or Game chat switch, Leave and, once live, Invite
+/// in one row.
 /// Below the Messages row, Start a party starts a new party with its voice chat on this device, and Rejoin your
 /// party joins the last one started again; while in it, that section lists its members with the same controls.
 /// A Messages row opens the account's conversations, Reply opens a message's conversation, and Invite opens the
 /// friend picker, each in place of the list.
 ///
 /// Refresh and Clear all share the top row, Start a party and Rejoin your party share theirs, an entry's Reply and
-/// Mute share theirs, an invitation's Join buttons share theirs, and the voice chat's Mute, Leave and Invite share
+/// Mute share theirs, an invitation's Join buttons share theirs, and the voice chat's Mute, chat switch, Leave and
+/// Invite share
 /// theirs; every other control, each member's Mute and the Messages row included, is a row of its own. Up and Down
 /// move between rows, Left and Right along a row, Back closes the panel and focus starts on Refresh, or on the
 /// control that opened a conversation or the friend picker when the panel comes back from it.
@@ -50,6 +52,8 @@ struct PSNAlertsPanel: View {
         case memberMute(String)
         /// The Mute or Unmute button of the party voice chat.
         case voiceMute
+        /// The party voice chat's switch between Party chat and Game chat, which picks where the microphone goes.
+        case voiceChannel
         /// The Leave button of the party voice chat.
         case voiceLeave
         /// The Invite button of the party voice chat, which opens the friend picker.
@@ -290,7 +294,7 @@ struct PSNAlertsPanel: View {
             return joinStop
         }
         switch focused {
-        case .voiceMute, .voiceLeave, .voiceInvite, .memberMute, nil:
+        case .voiceMute, .voiceChannel, .voiceLeave, .voiceInvite, .memberMute, nil:
             return .refresh
         default:
             return handoff == nil
@@ -429,18 +433,18 @@ struct PSNAlertsPanel: View {
                 : [.rejoinParty])]
     }
 
-    /// The voice chat's rows: Mute and Leave while it joins; once it is live, each other member's Mute in a row of
-    /// its own, in the members' order, then Mute, Leave and Invite.
+    /// The voice chat's rows: Mute, the chat switch and Leave while it joins; once it is live, each other member's
+    /// Mute in a row of its own, in the members' order, then Mute, the chat switch, Leave and Invite.
     ///
     /// - Parameter phase: Where the voice chat is.
     /// - Returns: The rows.
     static func controlRows(_ phase: PartyVoiceMachine.Phase) -> [[Focus]] {
         switch phase {
         case .joining:
-            [[.voiceMute, .voiceLeave]]
+            [[.voiceMute, .voiceChannel, .voiceLeave]]
         case .live(_, _, let status):
             status.members.filter { !$0.isYou }.map { [.memberMute($0.id)] }
-                + [[.voiceMute, .voiceLeave, .voiceInvite]]
+                + [[.voiceMute, .voiceChannel, .voiceLeave, .voiceInvite]]
         case .off, .requestingPermission, .leaving, .ended:
             []
         }
@@ -602,7 +606,7 @@ struct PSNAlertsPanel: View {
                     case .mute(let id), .reply(let id), .joinHome(let id, _), .playOn(let id, _),
                          .playInCloud(let id), .joinVoice(let id):
                         target = id
-                    case .voiceMute, .voiceLeave, .voiceInvite:
+                    case .voiceMute, .voiceChannel, .voiceLeave, .voiceInvite:
                         target = voiceIsOwn
                             ? nil
                             : Self.voiceControlsID
@@ -802,6 +806,12 @@ struct PSNAlertsPanel: View {
         Text(Self.voiceNote(phase))
             .font(.caption)
             .foregroundStyle(.secondary)
+        if phase.status != nil {
+            Text(Self.channelNote(store.voice.voiceChannel, streaming: store.homeJoin.stream != .idle))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if let status = phase.status {
             ForEach(status.members) { member in
                 voiceMember(member, mutable: PSNAlertsFeature.isLive(phase))
@@ -814,16 +824,20 @@ struct PSNAlertsPanel: View {
                     store.send(.toggleVoiceMute)
                 } label: {
                     Label(
-                        status.microphoneMuted
+                        store.voice.ownMicrophoneMuted
                             ? "Unmute"
                             : "Mute",
-                        systemImage: status.microphoneMuted
+                        systemImage: store.voice.ownMicrophoneMuted
                             ? "mic.slash.fill"
                             : "mic.fill"
                     )
                     .font(.callout.weight(.medium))
                 }
                 .focusBorderShape(.capsule)
+                .accessibilityHint(store.voice.voiceChannel == .game
+                    ? "Sets your microphone in the party for when you switch back to Party chat"
+                    : "")
+                channelButton
                 stopButton(.voiceLeave) {
                     focus = .refresh
                     store.send(.leaveVoice)
@@ -847,6 +861,29 @@ struct PSNAlertsPanel: View {
             }
             .id(scrollID)
         }
+    }
+
+    /// The switch between Party chat and Game chat, which picks where the microphone goes.
+    private var channelButton: some View {
+        stopButton(.voiceChannel) {
+            store.send(.chooseVoiceChannel(Self.otherChannel(store.voice.voiceChannel)))
+        } label: {
+            Label(
+                "\(store.voice.voiceChannel.name) chat",
+                systemImage: store.voice.voiceChannel == .party
+                    ? "person.2.wave.2.fill"
+                    : "gamecontroller.fill"
+            )
+            .font(.callout.weight(.medium))
+        }
+        .focusBorderShape(.capsule)
+        .accessibilityLabel("Voice channel")
+        .accessibilityValue("\(store.voice.voiceChannel.name) chat")
+        .accessibilityHint("Switches your microphone to "
+            + (store.voice.voiceChannel == .party
+                ? "the game"
+                : "the party"))
+        .help("Switch your microphone between the party and the game")
     }
 
     /// One member's row: their state, their name, a note when they muted the person and, for another member
@@ -975,6 +1012,38 @@ struct PSNAlertsPanel: View {
             return "Leaving the voice chat"
         case .off, .ended:
             return ""
+        }
+    }
+
+    /// The channel the switch goes to from this one.
+    ///
+    /// - Parameter channel: The channel picked now.
+    /// - Returns: The other channel.
+    static func otherChannel(_ channel: VoiceChannel) -> VoiceChannel {
+        switch channel {
+        case .party:
+            .game
+        case .game:
+            .party
+        }
+    }
+
+    /// The line that says where the microphone goes on the channel picked.
+    ///
+    /// - Parameters:
+    ///   - channel: The channel picked.
+    ///   - streaming: Whether a stream runs or is starting.
+    /// - Returns: The line.
+    static func channelNote(_ channel: VoiceChannel, streaming: Bool) -> String {
+        switch (channel, streaming) {
+        case (.party, _):
+            "Party chat: the party hears you. The stream's microphone stays off while you're in party voice."
+        case (.game, true):
+            "Game chat: the game hears you through the stream's microphone. You still hear the party, but it "
+                + "can't hear you."
+        case (.game, false):
+            "Game chat: the party can't hear you, and you still hear it. Your microphone reaches the game once a "
+                + "stream starts."
         }
     }
 

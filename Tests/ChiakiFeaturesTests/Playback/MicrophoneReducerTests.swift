@@ -264,3 +264,86 @@ private let session = UUID()
     await store.send(.ended(StreamSessionID(uuid: id)))
     #expect(store.state.microphone.availability == .unavailable)
 }
+
+@MainActor @Test func partyVoiceHoldsTheStartSettingAndLeavingRestoresIt() async {
+    let probe = MicrophoneProbe()
+    let store = TestStore(initialState: MicrophoneReducer.State()) {
+        MicrophoneReducer()
+    } withDependencies: {
+        $0.idleKakusanHosting()
+        $0.uuid = .incrementing
+        $0.streamSession = probe.client(startPreference: true, on: $0.streamSession)
+    }
+    await store.send(.voiceChannelChanged(.party)) {
+        $0.machine = MicrophoneMachine(claim: .party(own: .off))
+    }
+    #expect(store.state.voiceChannel == .party)
+    await store.send(.streamStarted(session)) {
+        $0.availability = .available(session)
+    }
+    await store.receive(.startPreferenceLoaded(session, true)) {
+        $0.machine = MicrophoneMachine(claim: .party(own: .unmuted))
+    }
+    #expect(probe.captures.value.isEmpty)
+    await store.send(.voiceChannelChanged(nil)) {
+        $0.machine = MicrophoneMachine(phase: .requestingPermission(UUID(1)))
+    }
+    await store.receive(.permissionResolved(UUID(1), true)) {
+        $0.machine = MicrophoneMachine(phase: .connecting(UUID(1)))
+    }
+    await probe.emit(UUID(1), .started)
+    await store.receive(.capture(UUID(1), .started)) {
+        $0.machine = MicrophoneMachine(phase: .live(UUID(1), muted: false))
+    }
+    await store.send(.streamEnded) {
+        $0.availability = .unavailable
+        $0.machine = MicrophoneMachine()
+    }
+    #expect(probe.indicated.value == [true, false])
+}
+
+@MainActor @Test func gameSendsTheMicrophoneAndPartyMutesItAgain() async {
+    let probe = MicrophoneProbe()
+    var state = MicrophoneReducer.State()
+    state.availability = .available(session)
+    state.machine = MicrophoneMachine(phase: .live(UUID(9), muted: true), claim: .party(own: .muted))
+    let store = TestStore(initialState: state) {
+        MicrophoneReducer()
+    } withDependencies: {
+        $0.idleKakusanHosting()
+        $0.uuid = .incrementing
+        $0.streamSession = probe.client(on: $0.streamSession)
+    }
+    await store.send(.voiceChannelChanged(.game)) {
+        $0.machine = MicrophoneMachine(phase: .live(UUID(9), muted: false), claim: .game(own: .muted))
+    }
+    await store.receive(.muteApplied(UUID(9), muted: false, failure: nil))
+    await store.send(.voiceChannelChanged(.game))
+    await store.send(.voiceChannelChanged(.party)) {
+        $0.machine = MicrophoneMachine(phase: .live(UUID(9), muted: true), claim: .party(own: .muted))
+    }
+    await store.receive(.muteApplied(UUID(9), muted: true, failure: nil))
+    await store.send(.voiceChannelChanged(nil)) {
+        $0.machine = MicrophoneMachine(phase: .live(UUID(9), muted: true))
+    }
+    #expect(probe.muted.value == [false, true])
+    #expect(probe.indicated.value == [false, true])
+}
+
+@MainActor @Test func choosingAChannelAsksPartyVoiceOnlyWhileItRuns() async {
+    var state = MicrophoneReducer.State()
+    state.availability = .available(session)
+    let store = TestStore(initialState: state) {
+        MicrophoneReducer()
+    } withDependencies: {
+        $0.idleKakusanHosting()
+        $0.uuid = .incrementing
+    }
+    await store.send(.chooseVoiceChannel(.game))
+    await store.send(.voiceChannelChanged(.party)) {
+        $0.machine = MicrophoneMachine(claim: .party(own: .off))
+    }
+    await store.send(.chooseVoiceChannel(.party))
+    await store.send(.chooseVoiceChannel(.game))
+    await store.receive(.delegate(.voiceChannelChosen(.game)))
+}

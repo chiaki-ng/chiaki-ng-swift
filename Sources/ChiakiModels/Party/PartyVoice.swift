@@ -194,3 +194,26 @@ public enum PartyVoiceEvent: Equatable, Sendable {
     /// The visit ended, with the problem that ended it, if any.
     case ended(PartyVoiceProblem?)
 }
+
+/// Which channel the microphone goes to while party voice runs on this device.
+///
+/// Party sends the microphone to the party's voice chat and holds the stream microphone off. Game mutes the
+/// microphone in the party's voice chat, while the party is still heard, and sends the stream microphone to the
+/// console, so the game's own voice chat hears the user.
+public enum VoiceChannel: Equatable, Sendable, CaseIterable {
+    /// The party's voice chat hears the user; the console does not.
+    case party
+
+    /// The console's game hears the user; the party does not.
+    case game
+
+    /// The channel's name.
+    public var name: String {
+        switch self {
+        case .party:
+            "Party"
+        case .game:
+            "Game"
+        }
+    }
+}

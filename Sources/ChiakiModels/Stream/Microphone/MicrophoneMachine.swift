@@ -1,6 +1,11 @@
 import Foundation
 
-/// The stream microphone's state machine: permission, connection, live and muted, and failure.
+/// The stream microphone's state machine: permission, connection, live and muted, and failure, and what party voice
+/// on this device asks of it.
+///
+/// While party voice runs, its channel claims the microphone (``Claim``). Party holds the stream microphone silent and
+/// Game turns it on, and either keeps the user's own choice, which presses change while Party holds the microphone and
+/// which returns when party voice ends. The saved start setting is only read, never written.
 ///
 /// Every asynchronous completion carries the capture id that started it, so a late answer for an abandoned
 /// attempt changes nothing. ``handle(_:)`` returns the commands the caller must carry out.
@@ -44,10 +49,57 @@ public struct MicrophoneMachine: Equatable, Sendable {
         }
     }
 
+    /// What the user wants the microphone to do, kept while party voice claims it.
+    public enum Choice: Equatable, Sendable {
+        /// Off.
+        case off
+
+        /// On and sending.
+        case unmuted
+
+        /// On and muted.
+        case muted
+
+        /// The choice one press of the microphone button makes from this one: off and muted unmute, unmuted
+        /// mutes.
+        var pressed: Self {
+            switch self {
+            case .off, .muted:
+                .unmuted
+            case .unmuted:
+                .muted
+            }
+        }
+    }
+
+    /// What party voice on this device asks of the microphone.
+    public enum Claim: Equatable, Sendable {
+        /// No party voice: the microphone follows the user.
+        case none
+
+        /// Party voice has the microphone, so nothing reaches the console. Presses change the user's own choice,
+        /// which returns when the claim ends.
+        case party(own: Choice)
+
+        /// The game has the microphone: it is on, and presses mute and unmute it as usual. The user's own choice
+        /// from before returns when the claim ends.
+        case game(own: Choice)
+    }
+
     /// Something that happened to the microphone.
     public enum Event: Equatable, Sendable {
         /// The user pressed the microphone button; the id names a new attempt.
         case toggle(UUID)
+
+        /// The start setting for the running stream was read; the id names a new attempt.
+        case preference(Bool, UUID)
+
+        /// Party voice chose a channel, or `nil` when it ended. The id names a new attempt when a stream can take
+        /// the microphone, or is `nil` when none can.
+        case claim(VoiceChannel?, UUID?)
+
+        /// The stream reconnected, so a running capture starts again; the id names a new attempt.
+        case restart(UUID)
 
         /// The permission answer for an attempt.
         case permission(UUID, granted: Bool)
@@ -80,14 +132,30 @@ public struct MicrophoneMachine: Equatable, Sendable {
         case setMuted(UUID, Bool)
     }
 
-    /// The current phase.
+    /// The current phase, which is always what the capture does, claimed or not.
     public private(set) var phase = Phase.off
+
+    /// What party voice asks of the microphone.
+    public private(set) var claim = Claim.none
 
     /// Creates a machine.
     ///
-    /// - Parameter phase: The starting phase.
-    public init(phase: Phase = .off) {
+    /// - Parameters:
+    ///   - phase: The starting phase.
+    ///   - claim: What party voice asks of the microphone.
+    public init(phase: Phase = .off, claim: Claim = .none) {
         self.phase = phase
+        self.claim = claim
+    }
+
+    /// The user's own choice: the one a claim keeps, or what the microphone does when nothing claims it.
+    public var own: Choice {
+        switch claim {
+        case .party(let own), .game(let own):
+            own
+        case .none:
+            Self.choice(phase)
+        }
     }
 
     /// Whether audio is being sent to the console.
@@ -103,6 +171,12 @@ public struct MicrophoneMachine: Equatable, Sendable {
         switch event {
         case .toggle(let id):
             toggle(id)
+        case let .preference(enabled, id):
+            preference(enabled, id)
+        case let .claim(channel, attempt):
+            claimed(channel, attempt)
+        case .restart(let id):
+            restart(id)
         case let .permission(id, granted):
             permission(id, granted: granted)
         case .connected(let id):
@@ -117,6 +191,10 @@ public struct MicrophoneMachine: Equatable, Sendable {
     }
 
     private mutating func toggle(_ id: UUID) -> [Command] {
+        if case .party(let own) = claim {
+            claim = .party(own: own.pressed)
+            return []
+        }
         switch phase {
         case .off, .denied, .failed:
             phase = .requestingPermission(id)
@@ -169,7 +247,128 @@ public struct MicrophoneMachine: Equatable, Sendable {
         return [.stopCapture(id)]
     }
 
+    private mutating func preference(_ enabled: Bool, _ id: UUID) -> [Command] {
+        let wanted: Choice = enabled
+            ? .unmuted
+            : .off
+        switch claim {
+        case .none:
+            guard enabled, phase == .off else {
+                return []
+            }
+            return toggle(id)
+        case .party(let own):
+            claim = .party(own: own == .off
+                ? wanted
+                : own)
+            return []
+        case .game(let own):
+            claim = .game(own: own == .off
+                ? wanted
+                : own)
+            return apply(.unmuted, attempt: id)
+        }
+    }
+
+    private mutating func claimed(_ channel: VoiceChannel?, _ attempt: UUID?) -> [Command] {
+        let kept = own
+        switch channel {
+        case nil:
+            claim = .none
+            return apply(kept, attempt: attempt)
+        case .party:
+            claim = .party(own: kept)
+            return silence()
+        case .game:
+            if case .game = claim {
+                return []
+            }
+            claim = .game(own: kept)
+            return apply(.unmuted, attempt: attempt)
+        }
+    }
+
+    private mutating func restart(_ id: UUID) -> [Command] {
+        guard let current = phase.capture else {
+            return []
+        }
+        if case .party = claim {
+            phase = .off
+            return [.stopCapture(current)]
+        }
+        phase = .requestingPermission(id)
+        return [.stopCapture(current), .requestPermission(id)]
+    }
+
+    /// Brings the capture to a choice: stops it for off, mutes it for muted, and unmutes or starts it for unmuted.
+    ///
+    /// - Parameters:
+    ///   - choice: The choice to bring the capture to.
+    ///   - attempt: The id of a new attempt when a stream can take the microphone, or `nil` when none can.
+    /// - Returns: The commands to carry out.
+    private mutating func apply(_ choice: Choice, attempt: UUID?) -> [Command] {
+        switch (choice, phase) {
+        case (.off, .connecting(let id)), (.off, .live(let id, _)):
+            phase = .off
+            return [.stopCapture(id)]
+        case (.off, .requestingPermission):
+            phase = .off
+            return []
+        case (.unmuted, .live(let id, muted: true)):
+            phase = .live(id, muted: false)
+            return [.setMuted(id, false)]
+        case (.unmuted, .off), (.unmuted, .denied), (.unmuted, .failed):
+            guard let attempt else {
+                return []
+            }
+            phase = .requestingPermission(attempt)
+            return [.requestPermission(attempt)]
+        case (.muted, .live(let id, muted: false)):
+            phase = .live(id, muted: true)
+            return [.setMuted(id, true)]
+        default:
+            return []
+        }
+    }
+
+    /// Keeps anything from reaching the console: mutes a live capture and stops one that is still starting, as
+    /// starting unmutes the console microphone.
+    private mutating func silence() -> [Command] {
+        switch phase {
+        case .live(let id, muted: false):
+            phase = .live(id, muted: true)
+            return [.setMuted(id, true)]
+        case .connecting(let id):
+            phase = .off
+            return [.stopCapture(id)]
+        case .requestingPermission:
+            phase = .off
+            return []
+        case .off, .denied, .failed, .live:
+            return []
+        }
+    }
+
+    private static func choice(_ phase: Phase) -> Choice {
+        switch phase {
+        case .off, .denied, .failed:
+            .off
+        case .requestingPermission, .connecting, .live(_, muted: false):
+            .unmuted
+        case .live(_, muted: true):
+            .muted
+        }
+    }
+
     private mutating func reset() -> [Command] {
+        switch claim {
+        case .none:
+            break
+        case .party:
+            claim = .party(own: .off)
+        case .game:
+            claim = .game(own: .off)
+        }
         let active = phase.capture
         phase = .off
         return active.map {

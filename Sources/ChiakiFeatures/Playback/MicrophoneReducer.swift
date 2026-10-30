@@ -3,9 +3,9 @@ import ChiakiModels
 import ComposableArchitecture
 import Foundation
 
-/// Owns the stream microphone, feeding stream lifecycle and user toggles through `MicrophoneMachine` and
-/// running
-/// the permission, capture and mute effects it asks for, tagged with the operation that started them.
+/// Owns the stream microphone, feeding stream lifecycle, user toggles and party voice's channel through
+/// `MicrophoneMachine` and running the permission, capture and mute effects it asks for, tagged with the operation
+/// that started them.
 @Reducer public struct MicrophoneReducer {
     /// Whether a stream session can currently carry microphone audio.
     public enum Availability: Equatable, Sendable {
@@ -36,6 +36,18 @@ import Foundation
             availability != .unavailable
         }
 
+        /// The channel party voice on this device chose, or `nil` when no party voice runs.
+        public var voiceChannel: VoiceChannel? {
+            switch machine.claim {
+            case .none:
+                nil
+            case .party:
+                .party
+            case .game:
+                .game
+            }
+        }
+
         /// Whether the mute indicator should be lit: a stream is running but no microphone audio is being
         /// sent.
         public var indicatorLit: Bool {
@@ -61,6 +73,18 @@ import Foundation
         case capture(UUID, MicrophoneCaptureEvent)
         /// A mute change for the given operation finished, with a failure if it could not be applied.
         case muteApplied(UUID, muted: Bool, failure: MicrophoneFailure?)
+        /// Party voice on this device chose a channel, or `nil` when it ended.
+        case voiceChannelChanged(VoiceChannel?)
+        /// The user picked which channel the microphone goes to while party voice runs.
+        case chooseVoiceChannel(VoiceChannel)
+        /// What the parent must act on.
+        case delegate(Delegate)
+    }
+
+    /// What the parent must act on.
+    public enum Delegate: Equatable, Sendable {
+        /// The user picked a channel, which party voice must take up.
+        case voiceChannelChosen(VoiceChannel)
     }
 
     /// Cancels the capture effect belonging to one microphone operation.
@@ -131,10 +155,11 @@ import Foundation
         case .streamStarted, .streamEnded, .streamReconnected:
             return streamChanged(action, state: &state)
         case let .startPreferenceLoaded(session, enabled):
-            guard enabled, state.availability == .available(session), state.machine.phase == .off else {
+            guard state.availability == .available(session),
+                  state.machine.claim != .none || enabled && state.machine.phase == .off else {
                 return .none
             }
-            return perform(state.machine.handle(.toggle(uuid())))
+            return perform(state.machine.handle(.preference(enabled, uuid())))
         case .toggle:
             guard state.available else {
                 return .none
@@ -148,6 +173,21 @@ import Foundation
             return perform(state.machine.handle(.failed(operation, failure)))
         case let .muteApplied(operation, muted, failure):
             return perform(state.machine.handle(.muteApplied(operation, muted: muted, failure: failure)))
+        case .voiceChannelChanged(let channel):
+            guard channel != state.voiceChannel else {
+                return .none
+            }
+            let attempt = state.available
+                ? uuid()
+                : nil
+            return perform(state.machine.handle(.claim(channel, attempt)))
+        case .chooseVoiceChannel(let channel):
+            guard state.voiceChannel != nil, channel != state.voiceChannel else {
+                return .none
+            }
+            return .send(.delegate(.voiceChannelChosen(channel)))
+        case .delegate:
+            return .none
         }
     }
 
@@ -178,13 +218,10 @@ import Foundation
     }
 
     private func streamReconnected(_ state: inout State) -> Effect<Action> {
-        switch state.machine.phase {
-        case .connecting, .live:
-            let stop = state.machine.handle(.reset)
-            return .merge(perform(stop), perform(state.machine.handle(.toggle(uuid()))))
-        case .off, .requestingPermission, .denied, .failed:
+        guard state.machine.phase.capture != nil else {
             return .none
         }
+        return perform(state.machine.handle(.restart(uuid())))
     }
 
     private func streamEnded(_ state: inout State) -> Effect<Action> {
