@@ -679,7 +679,9 @@ struct PSNAlertsPanel: View {
             if consoles.count > 1 {
                 Text(game
                     ? LocalizedStringResource.notificationsPanelJoinGameOn
-                    : .notificationsPanelJoinPartyOn)
+                    : (movesVoice(session)
+                        ? .notificationsPanelMoveVoiceTo
+                        : .notificationsPanelJoinPartyOn))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -690,15 +692,16 @@ struct PSNAlertsPanel: View {
                             ? .joinGame(session, console.hardwareID)
                             : .joinParty(session, console.hardwareID))
                     } label: {
-                        Label {
-                            joinTitle(session: session, console: console)
-                        } icon: {
-                            Image(systemName: game
-                                ? "gamecontroller.fill"
-                                : "person.2.fill")
-                        }
-                        .font(.callout.weight(.medium))
-                        .lineLimit(1)
+                        Label(Self.joinTitle(
+                            console: console.name,
+                            among: consoles.count,
+                            pending: joinPending(session: session, console: console),
+                            moving: !game && movesVoice(session)
+                        ), systemImage: game
+                            ? "gamecontroller.fill"
+                            : "person.2.fill")
+                            .font(.callout.weight(.medium))
+                            .lineLimit(1)
                     }
                     .focusBorderShape(.capsule)
                 }
@@ -1078,14 +1081,41 @@ struct PSNAlertsPanel: View {
         }
     }
 
-    private func joinTitle(session: String, console: PSNAlertsFeature.PartyConsole) -> Text {
+    /// Whether a join on a home PS5 of this party moves this Mac's voice chat to it, as for the party the Mac is
+    /// in.
+    ///
+    /// - Parameter session: The party's session id.
+    /// - Returns: Whether the Mac leaves its voice chat once the PS5 joined.
+    private func movesVoice(_ session: String) -> Bool {
+        store.voice.handsOver(toConsoleJoining: session)
+    }
+
+    private func joinPending(session: String, console: PSNAlertsFeature.PartyConsole) -> Bool {
         let pending = store.homeJoin.phase
-        if pending.isPending, pending.target?.session == session, pending.target?.console == console.hardwareID {
-            return Text(.notificationsPanelJoining)
+        return pending.isPending && pending.target?.session == session
+            && pending.target?.console == console.hardwareID
+    }
+
+    /// The title of a Join button for one home PS5.
+    ///
+    /// - Parameters:
+    ///   - console: The console's name.
+    ///   - among: How many consoles are offered; with more than one, a line above names the action.
+    ///   - pending: Whether this console's join is under way.
+    ///   - moving: Whether the join moves this Mac's voice chat to the console.
+    /// - Returns: The title.
+    static func joinTitle(console: String, among: Int, pending: Bool, moving: Bool) -> String {
+        if pending {
+            return String(localized: moving
+                ? .notificationsPanelMoving
+                : .notificationsPanelJoining)
         }
-        return consoles.count > 1
-            ? Text(verbatim: console.name)
-            : Text(.notificationsPanelJoinOn(console: console.name))
+        if among > 1 {
+            return console
+        }
+        return String(localized: moving
+            ? .notificationsPanelMoveVoiceOn(console: console)
+            : .notificationsPanelJoinOn(console: console))
     }
 
     private func playOnTitle(_ console: HardwareID) -> LocalizedStringResource {

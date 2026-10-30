@@ -454,3 +454,18 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
     #expect(StreamMenuMicrophoneControl.heldNote(.unmuted).contains("turns on when you leave party voice"))
     #expect(StreamMenuMicrophoneControl.heldNote(.off).contains("stays off"))
 }
+
+@Test func theJoinButtonOfThePartyTheMacIsInMovesTheVoiceChat() {
+    #expect(PSNAlertsPanel.joinTitle(console: "Den", among: 1, pending: false, moving: true)
+        == "Move voice chat to Den")
+    #expect(PSNAlertsPanel.joinTitle(console: "Den", among: 1, pending: false, moving: false) == "Join on Den")
+    #expect(PSNAlertsPanel.joinTitle(console: "Den", among: 2, pending: false, moving: true) == "Den")
+    #expect(PSNAlertsPanel.joinTitle(console: "Den", among: 1, pending: true, moving: true) == "Moving")
+    #expect(PSNAlertsPanel.joinTitle(console: "Den", among: 1, pending: true, moving: false) == "Joining")
+    let visit = UUID()
+    let live = PartyVoiceMachine(phase: .live(visit, party: .existing("p-1"), liveStatus))
+    #expect(live.handsOver(toConsoleJoining: "p-1"))
+    #expect(!live.handsOver(toConsoleJoining: "p-2"))
+    #expect(!PartyVoiceMachine(phase: .leaving(visit, party: .existing("p-1"))).handsOver(toConsoleJoining: "p-1"))
+    #expect(!PartyVoiceMachine(phase: .ended(nil, party: .existing("p-1"))).handsOver(toConsoleJoining: "p-1"))
+}

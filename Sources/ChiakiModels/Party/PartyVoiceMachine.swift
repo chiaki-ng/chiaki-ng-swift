@@ -214,6 +214,15 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         }
     }
 
+    /// Whether a home console joining a party takes the voice chat over from this device: true for the party a visit
+    /// joins or is live in, so that once the console joins, this device leaves and the voice moves to the console.
+    ///
+    /// - Parameter partyID: The session id of the party the console joins.
+    /// - Returns: Whether this device should leave once the console joined.
+    public func handsOver(toConsoleJoining partyID: String) -> Bool {
+        streamChannel != nil && phase.partyID == partyID
+    }
+
     /// The user's own mute in the voice chat, the one Mute shows: the reported state on Party, or the one kept
     /// for Party while Game holds the microphone muted.
     public var ownMicrophoneMuted: Bool {

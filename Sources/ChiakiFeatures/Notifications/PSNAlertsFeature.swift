@@ -1007,7 +1007,19 @@ public enum AlertsPanel: Equatable, Sendable {
         let dropped: Effect<Action> = before.isPending && state.homeJoin.phase == .idle
             ? note("Alerts: the home PS5 join was dropped before it was sent or answered")
             : .none
-        return .merge([dropped] + commands.map { command in
+        let handover = commands.contains { command in
+            guard case .report(let target, nil) = command, target.kind == .party else {
+                return false
+            }
+            return state.voice.handsOver(toConsoleJoining: target.session)
+        }
+        let moved: Effect<Action> = handover
+            ? .merge(
+                note("Alerts: the home PS5 joined the party this Mac is in, so the voice chat moves to it"),
+                voice(.leave, state: &state)
+            )
+            : .none
+        return .merge([dropped, moved] + commands.map { command in
             switch command {
             case let .startStream(operation, console):
                 return Effect.merge(

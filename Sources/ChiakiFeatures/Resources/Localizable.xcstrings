@@ -18435,6 +18435,57 @@
         }
       }
     },
+    "notifications.panel.moveVoiceOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move voice chat to %(console)@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将语音聊天移至：%(console)@"
+          }
+        }
+      }
+    },
+    "notifications.panel.moveVoiceTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move voice chat to"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将语音聊天移至："
+          }
+        }
+      }
+    },
+    "notifications.panel.moving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moving"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在移动"
+          }
+        }
+      }
+    },
     "notifications.panel.mute" : {
       "extractionState" : "manual",
       "localizations" : {

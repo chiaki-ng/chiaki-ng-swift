@@ -264,3 +264,52 @@ private func invitation() -> CloudGameInvitation {
     #expect(store.state.stream.microphone.voiceChannel == nil)
     await store.skipInFlightEffects(strict: false)
 }
+
+@MainActor @Test func joiningThePartyTheMacIsInOnAHomePS5MovesTheVoiceChatToIt() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    #expect(store.state.library.alerts.voice.handsOver(toConsoleJoining: "p-1"))
+    await store.send(.library(.alerts(.joinParty("p-1", denID))))
+    await store.receive(.stream(.startConsole(account: accountID, console: den, route: .local)))
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(calls.parties.value == ["p-1"])
+    #expect(store.state.library.alerts.voice.phase == .leaving(visit, party: .existing("p-1")))
+    for _ in 0 ..< 1000 where calls.voiceLeft.value.isEmpty {
+        await Task.yield()
+    }
+    #expect(calls.voiceLeft.value == [visit])
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func aFailedJoinOfThePartyTheMacIsInKeepsTheVoiceChat() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    store.dependencies.streamSession.joinParty = { _, _, _ throws(CloudInvitationFailure) in
+        throw .sessionEnded
+    }
+    await store.send(.library(.alerts(.joinParty("p-1", denID))))
+    await store.receive(.stream(.startConsole(account: accountID, console: den, route: .local)))
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    #expect(calls.voiceLeft.value.isEmpty)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func joiningAnotherPartyOnAHomePS5KeepsTheVoiceChat() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    #expect(!store.state.library.alerts.voice.handsOver(toConsoleJoining: "p-2"))
+    await store.send(.library(.alerts(.joinParty("p-2", denID))))
+    await store.receive(.stream(.startConsole(account: accountID, console: den, route: .local)))
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(calls.parties.value == ["p-2"])
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    #expect(calls.voiceLeft.value.isEmpty)
+    await store.skipInFlightEffects(strict: false)
+}
