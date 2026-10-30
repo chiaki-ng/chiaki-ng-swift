@@ -25,6 +25,7 @@ struct VoiceStatusFacts {
   std::optional<libchiaking::party::VoiceChatProblem> problem;
   std::vector<VoiceMemberFacts> members;
   bool microphone_muted;
+  std::string party_id;
 };
 
 using VoiceStatusArrived = void (*)(const VoiceStatusFacts* status,
@@ -45,6 +46,10 @@ class PartyVoiceBridge {
                   const std::string& party_id, std::uint64_t handle,
                   VoiceStatusArrived status, VoicePlaybackArrived playback,
                   void* context) -> VoiceChatOutcome;
+  static auto start_party(const Request& request, const Bytes& account_id,
+                          std::uint64_t handle, VoiceStatusArrived status,
+                          VoicePlaybackArrived playback, void* context)
+      -> VoiceChatOutcome;
   static void leave(std::uint64_t handle);
   static void set_microphone_muted(std::uint64_t handle, bool muted);
   static auto send_microphone(std::uint64_t handle, const std::int16_t* samples,

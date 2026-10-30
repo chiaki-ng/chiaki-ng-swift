@@ -39,7 +39,7 @@ struct InviteFriendsPicker: View {
             FocusButton {
                 store.send(.send)
             } label: {
-                Label(sendTitle, systemImage: "paperplane")
+                Label(Self.sendTitle(store.state), systemImage: "paperplane")
                     .frame(maxWidth: .infinity)
             }
             .modifier(OptionalStreamMenuButtonFocus(
@@ -49,7 +49,7 @@ struct InviteFriendsPicker: View {
             ))
             .glassProminentControlStyle()
             .controlSize(.large)
-            if let note = sendNote {
+            if let note = Self.sendNote(store.state) {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -87,24 +87,49 @@ struct InviteFriendsPicker: View {
         }
     }
 
-    private var sendTitle: LocalizedStringResource {
-        if case .sending = store.sending {
+    /// The Send button's title: how many invitations it sends, or that they are being sent.
+    ///
+    /// - Parameter state: The picker's state.
+    /// - Returns: The title.
+    static func sendTitle(_ state: InviteFriendsFeature.State) -> LocalizedStringResource {
+        if case .sending = state.sending {
             return .playbackInviteSending
         }
-        return store.selected.isEmpty
+        return state.selected.isEmpty
             ? .playbackInviteSend
-            : .playbackInviteSendCount(count: store.selected.count)
+            : .playbackInviteSendCount(count: state.selected.count)
     }
 
-    private var sendNote: LocalizedStringResource? {
-        switch store.sending {
+    /// The line under the Send button: what the last send did, or a hint to pick friends.
+    ///
+    /// - Parameter state: The picker's state.
+    /// - Returns: The line, or `nil` when there is nothing to say.
+    static func sendNote(_ state: InviteFriendsFeature.State) -> LocalizedStringResource? {
+        switch state.sending {
         case .sent(let count):
             .playbackInviteSent(count: count)
         case .failed:
             .playbackInviteSendFailed
         case .idle, .sending:
-            store.found != nil && store.selected.isEmpty && !store.listed.isEmpty
+            state.invitationTarget != nil && state.selected.isEmpty && !state.listed.isEmpty
                 ? .playbackInvitePickHint
+                : nil
+        }
+    }
+
+    /// The line shown in place of the friends while they load, after a failure, or when there are none.
+    ///
+    /// - Parameter friends: Where the friends list stands.
+    /// - Returns: The line, or `nil` when friends are listed.
+    static func friendsNote(_ friends: InviteFriendsFeature.Friends) -> LocalizedStringResource? {
+        switch friends {
+        case .loading:
+            .playbackInviteLoadingFriends
+        case .failed:
+            .playbackInviteFriendsFailed
+        case .loaded(let listed):
+            listed.isEmpty
+                ? .playbackInviteNoFriends
                 : nil
         }
     }
@@ -157,27 +182,11 @@ struct InviteFriendsPicker: View {
     }
 
     @ViewBuilder private var friends: some View {
-        switch store.friends {
-        case .loading:
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text(.playbackInviteLoadingFriends)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        case .failed:
-            Text(.playbackInviteFriendsFailed)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        case .loaded(let friends):
-            if friends.isEmpty {
-                Text(.playbackInviteNoFriends)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(friends) { friend in
-                    row(friend)
-                }
+        if let note = Self.friendsNote(store.friends) {
+            InviteFriendsNote(note, loading: store.friends.isLoading)
+        } else {
+            ForEach(store.listed) { friend in
+                row(friend)
             }
         }
     }
@@ -187,32 +196,7 @@ struct InviteFriendsPicker: View {
         return FocusButton {
             store.send(.toggled(friend.id))
         } label: {
-            HStack(spacing: 12) {
-                CloudArtworkView(url: friend.avatarURL)
-                    .frame(width: 36, height: 36)
-                    .clipShape(.circle)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(friend.name)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(Self.status(of: friend))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: picked
-                    ? "checkmark.circle.fill"
-                    : "circle")
-                    .font(.title3)
-                    .foregroundStyle(picked
-                        ? Palette.accent
-                        : .secondary)
-                        .accessibilityHidden(true)
-            }
-            .padding(6)
-            .contentShape(.rect)
+            InviteFriendLabel(friend: friend, picked: picked)
         }
         .buttonStyle(.plain)
         .modifier(OptionalStreamMenuButtonFocus(
@@ -238,5 +222,73 @@ struct InviteFriendsPicker: View {
         return friend.playing.isEmpty
             ? .playbackInviteOnline
             : .playbackInvitePlaying(game: friend.playing)
+    }
+}
+
+/// A friend's row inside a friend picker: their avatar, name and what they do now, with a mark that shows whether
+/// they are picked.
+struct InviteFriendLabel: View {
+    /// The friend.
+    let friend: PSNFriend
+    /// Whether the friend is picked to be invited.
+    let picked: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CloudArtworkView(url: friend.avatarURL)
+                .frame(width: 36, height: 36)
+                .clipShape(.circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(friend.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(InviteFriendsPicker.status(of: friend))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: picked
+                ? "checkmark.circle.fill"
+                : "circle")
+                .font(.title3)
+                .foregroundStyle(picked
+                    ? Palette.accent
+                    : .secondary)
+                    .accessibilityHidden(true)
+        }
+        .padding(6)
+        .contentShape(.rect)
+    }
+}
+
+/// The line a friend picker shows in place of its friends, with a spinner while they load.
+struct InviteFriendsNote: View {
+    /// The line.
+    let text: LocalizedStringResource
+    /// Whether the friends are still loading.
+    let loading: Bool
+
+    /// Creates the line.
+    ///
+    /// - Parameters:
+    ///   - text: The line.
+    ///   - loading: Whether the friends are still loading.
+    init(_ text: LocalizedStringResource, loading: Bool) {
+        self.text = text
+        self.loading = loading
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if loading {
+                ProgressView().controlSize(.small)
+            }
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

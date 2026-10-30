@@ -25,12 +25,12 @@ extension PlatformClient {
         #endif
     }()
 
-    /// The app's lifecycle: shuts the stream leases down, stops them for sleep, releases sleep through the
-    /// power observer and drops stale connections after wake or a network change; quitting goes through the
-    /// application. Text goes through the system pasteboard, offered files live in a folder of the process's
-    /// temporary directory, one folder per offer, error reports are saved through a save panel and written
-    /// atomically, and alerts go to the system's notification centre. The window and launch operations are
-    /// left to the app, which owns the window.
+    /// The app's lifecycle: shuts the stream leases down and leaves any party voice chat, stops the leases for sleep,
+    /// releases sleep through the power observer and drops stale connections after wake or a network change; quitting
+    /// goes through the application. Text goes through the system pasteboard, offered files live in a folder of the
+    /// process's temporary directory, one folder per offer, error reports are saved through a save panel and written
+    /// atomically, and alerts go to the system's notification centre. The window and launch operations are left to the
+    /// app, which owns the window.
     ///
     /// Quitting schedules `terminate:` on the run loop instead of calling it from the main actor: the
     /// application delegate defers termination until the store's shutdown task finishes, and that task needs
@@ -38,22 +38,32 @@ extension PlatformClient {
     ///
     /// - Parameters:
     ///   - leases: The composition root's one stream lease.
+    ///   - partyVoice: The composition root's one party voice client, whose visits leave their parties on quit.
     ///   - allowSleep: Lets the Mac sleep once the notification with this number has been handled.
     /// - Returns: The live client.
     public static func live(
         leases: StreamLeases,
+        partyVoice: PartyVoiceClient,
         allowSleep: @escaping @Sendable (_ notification: Int) async -> Void
     ) -> PlatformClient {
         PlatformClient(
             shutdown: {
-                guard await leases.shutdown(within: .seconds(5)) else {
-                    @Dependency(\.logger) var logger
+                async let voiceLeft = partyVoice.leaveAll(.seconds(5))
+                let streamClosed = await leases.shutdown(within: .seconds(5))
+                @Dependency(\.logger) var logger
+                if !streamClosed {
                     await logger.log(.diagnostic(
                         .playback,
                         .warning,
                         "Quit: the stream did not close within 5 s; quitting without waiting for it"
                     ))
-                    return
+                }
+                if await !voiceLeft {
+                    await logger.log(.diagnostic(
+                        .app,
+                        .warning,
+                        "Quit: the party voice chat did not leave within 5 s; quitting without waiting for it"
+                    ))
                 }
             },
             sleep: { rest in

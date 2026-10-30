@@ -39,6 +39,9 @@ final class AppComposition {
     /// Saves PS5 cloud captures to this device, finishing interrupted saves on the next launch.
     let cloudCaptures: CloudCaptureSaver
 
+    /// The one party voice client, whose running visits leave their parties when the app quits.
+    let partyVoice: PartyVoiceClient
+
     /// The one reader of the PS5 cloud library, shared by the catalog and the entitlements.
     let cloudLibrary = CloudLibraryService.overCore()
 
@@ -78,6 +81,7 @@ final class AppComposition {
         self.input = input
         playerControls = StreamPlayerControls(input: input.coordinator)
         cloudCaptures = CloudCaptureSaver(accounts: accounts)
+        partyVoice = .live(accounts)
     }
 
     /// Builds the live composition for a user data location, with the real database.
@@ -111,6 +115,7 @@ final class AppComposition {
         values.streamLeases = streamLeases
         values.platform = PlatformClient.live(
             leases: streamLeases,
+            partyVoice: partyVoice,
             allowSleep: { notification in
                 await ChiakiApplicationDelegate.power.allowSleep(notification)
             }
@@ -125,7 +130,7 @@ final class AppComposition {
         .capturingMicrophone(light: input.microphoneLight)
         .reachingPSN(through: accounts, captures: cloudCaptures)
         values.psnMessages = .live(accounts)
-        values.partyVoice = .live(accounts)
+        values.partyVoice = partyVoice
         values.psnTrophies = .live(accounts)
         values.network = .live
         values.controllers = .native(input.backend, lights: input.lights)

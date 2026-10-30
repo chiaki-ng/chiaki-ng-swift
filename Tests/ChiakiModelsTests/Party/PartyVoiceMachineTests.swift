@@ -11,18 +11,18 @@ private let live = PartyVoiceStatus(stage: .live, members: [
 @Test func voiceJoinsAfterPermissionGoesLiveAndLeaves() {
     var machine = PartyVoiceMachine()
     #expect(machine.handle(.join(first, partyID: "p-1")) == [.requestPermission(first)])
-    #expect(machine.phase == .requestingPermission(first, partyID: "p-1"))
+    #expect(machine.phase == .requestingPermission(first, party: .existing("p-1")))
     #expect(machine.handle(.permission(first, granted: true)) == [.start(first, partyID: "p-1")])
     #expect(machine.phase.status?.stage == .joining)
     #expect(machine.handle(.status(first, PartyVoiceStatus(stage: .connecting))).isEmpty)
-    #expect(machine.phase == .joining(first, partyID: "p-1", PartyVoiceStatus(stage: .connecting)))
+    #expect(machine.phase == .joining(first, party: .existing("p-1"), PartyVoiceStatus(stage: .connecting)))
     #expect(machine.handle(.status(first, live)).isEmpty)
-    #expect(machine.phase == .live(first, partyID: "p-1", live))
+    #expect(machine.phase == .live(first, party: .existing("p-1"), live))
     #expect(machine.handle(.mute(true)) == [.setMuted(first, true)])
     #expect(machine.handle(.leave) == [.stop(first)])
-    #expect(machine.phase == .leaving(first, partyID: "p-1"))
+    #expect(machine.phase == .leaving(first, party: .existing("p-1")))
     #expect(machine.handle(.ended(first, nil)).isEmpty)
-    #expect(machine.phase == .ended(nil))
+    #expect(machine.phase == .ended(nil, party: .existing("p-1")))
     #expect(machine.handle(.dismiss).isEmpty)
     #expect(machine.phase == .off)
 }
@@ -31,7 +31,7 @@ private let live = PartyVoiceStatus(stage: .live, members: [
     var machine = PartyVoiceMachine()
     _ = machine.handle(.join(first, partyID: "p-1"))
     #expect(machine.handle(.permission(first, granted: false)).isEmpty)
-    #expect(machine.phase == .ended(.microphoneDenied))
+    #expect(machine.phase == .ended(.microphoneDenied, party: .existing("p-1")))
     #expect(machine.handle(.join(second, partyID: "p-2")) == [.requestPermission(second)])
 }
 
@@ -57,10 +57,84 @@ private let live = PartyVoiceStatus(stage: .live, members: [
 }
 
 @Test func voiceFailureEndsWithItsProblem() {
-    var machine = PartyVoiceMachine(phase: .live(first, partyID: "p-1", live))
+    var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), live))
     #expect(machine.handle(.mute(false)) == [.setMuted(first, false)])
     #expect(machine.handle(.ended(first, .connectionLost)).isEmpty)
-    #expect(machine.phase == .ended(.connectionLost))
+    #expect(machine.phase == .ended(.connectionLost, party: .existing("p-1")))
     #expect(machine.handle(.mute(true)).isEmpty)
     #expect(machine.handle(.leave).isEmpty)
+}
+
+@Test func startingAPartyAsksForTheMicrophoneThenStartsItAndLearnsItsID() {
+    var machine = PartyVoiceMachine()
+    #expect(machine.handle(.startParty(first)) == [.requestPermission(first)])
+    #expect(machine.phase == .requestingPermission(first, party: .new))
+    #expect(machine.phase.partyID == nil)
+    #expect(machine.handle(.join(second, partyID: "p-2")).isEmpty)
+    #expect(machine.handle(.permission(first, granted: true)) == [.startParty(first)])
+    #expect(machine.phase.partyID == nil)
+    let created = PartyVoiceStatus(stage: .connecting, partyID: "p-new")
+    #expect(machine.handle(.status(first, created)).isEmpty)
+    #expect(machine.phase == .joining(first, party: .new, created))
+    #expect(machine.phase.partyID == "p-new")
+    let inParty = PartyVoiceStatus(stage: .live, members: live.members, partyID: "p-new")
+    #expect(machine.handle(.status(first, inParty)).isEmpty)
+    #expect(machine.phase == .live(first, party: .new, inParty))
+    #expect(machine.handle(.startParty(second)).isEmpty)
+    #expect(machine.handle(.leave) == [.stop(first)])
+    #expect(machine.phase == .leaving(first, party: .new))
+    #expect(machine.handle(.ended(first, nil)).isEmpty)
+    #expect(machine.phase == .ended(nil, party: .new))
+    #expect(machine.phase.lastParty == .new)
+    #expect(machine.startedParty == "p-new")
+    #expect(machine.handle(.rejoin(second)) == [.requestPermission(second)])
+    #expect(machine.phase == .requestingPermission(second, party: .rejoin("p-new")))
+    #expect(machine.handle(.permission(second, granted: true)) == [.start(second, partyID: "p-new")])
+    #expect(machine.phase.partyID == "p-new")
+}
+
+@Test func rejoinIsOfferedOnlyAfterAPartyReportedItsID() {
+    var machine = PartyVoiceMachine()
+    #expect(machine.handle(.rejoin(first)).isEmpty)
+    #expect(machine.phase == .off)
+    _ = machine.handle(.startParty(first))
+    _ = machine.handle(.permission(first, granted: true))
+    #expect(machine.handle(.status(first, PartyVoiceStatus(stage: .joining))).isEmpty)
+    #expect(machine.startedParty == nil)
+    #expect(machine.handle(.ended(first, .timeout)).isEmpty)
+    #expect(machine.handle(.rejoin(second)).isEmpty)
+}
+
+@Test func aRefusedRejoinForgetsTheStartedPartyButOtherFailuresKeepIt() {
+    var machine = PartyVoiceMachine(startedParty: "p-new")
+    _ = machine.handle(.rejoin(first))
+    _ = machine.handle(.permission(first, granted: true))
+    #expect(machine.handle(.ended(first, .connectionLost)).isEmpty)
+    #expect(machine.startedParty == "p-new")
+    _ = machine.handle(.rejoin(second))
+    _ = machine.handle(.permission(second, granted: true))
+    #expect(machine.handle(.ended(second, .joinRefused)).isEmpty)
+    #expect(machine.phase == .ended(.joinRefused, party: .rejoin("p-new")))
+    #expect(machine.startedParty == nil)
+    #expect(machine.handle(.rejoin(UUID())).isEmpty)
+}
+
+@Test func anInvitedPartyIsNeverRememberedAsStarted() {
+    var machine = PartyVoiceMachine()
+    _ = machine.handle(.join(first, partyID: "p-1"))
+    _ = machine.handle(.permission(first, granted: true))
+    _ = machine.handle(.status(first, PartyVoiceStatus(stage: .live, partyID: "p-1")))
+    #expect(machine.startedParty == nil)
+    #expect(PartyVoiceParty.existing("p-1").isOwn == false)
+    #expect(PartyVoiceParty.rejoin("p-1").isOwn)
+}
+
+@Test func aRefusedNewPartyEndsWithItsProblem() {
+    var machine = PartyVoiceMachine()
+    _ = machine.handle(.startParty(first))
+    _ = machine.handle(.permission(first, granted: true))
+    #expect(machine.handle(.ended(first, .startRefused)).isEmpty)
+    #expect(machine.phase == .ended(.startRefused, party: .new))
+    #expect(machine.startedParty == nil)
+    #expect(machine.handle(.startParty(second)) == [.requestPermission(second)])
 }

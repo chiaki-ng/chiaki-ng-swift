@@ -36,32 +36,67 @@ public struct PartyVoiceBridge: Sendable {
         handle: UInt64,
         playback: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void
     ) -> AsyncStream<PartyVoiceEvent> {
+        run(.join(partyID), account: account, handle: handle, playback: playback)
+    }
+
+    /// Starts a new invite-only party with the account as its first member, and visits its voice chat.
+    ///
+    /// The statuses name the new party once PSN has created it.
+    ///
+    /// - Parameters:
+    ///   - account: The signed-in account.
+    ///   - handle: The id later calls name the visit by.
+    ///   - playback: Receives each 20 ms block of the party's mixed voices, on a core thread.
+    /// - Returns: The visit's status changes, ending with `ChiakiModels/PartyVoiceEvent/ended(_:)`.
+    public func startParty(
+        account: AccountID,
+        handle: UInt64,
+        playback: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void
+    ) -> AsyncStream<PartyVoiceEvent> {
+        run(.start, account: account, handle: handle, playback: playback)
+    }
+
+    /// Runs a visit on a core thread for as long as its stream is read.
+    ///
+    /// - Parameters:
+    ///   - entry: How the visit becomes a member of its party.
+    ///   - account: The signed-in account.
+    ///   - handle: The id later calls name the visit by.
+    ///   - playback: Receives the party's mixed voices.
+    /// - Returns: The visit's status changes.
+    private func run(
+        _ entry: Entry,
+        account: AccountID,
+        handle: UInt64,
+        playback: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void
+    ) -> AsyncStream<PartyVoiceEvent> {
         AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation in
             let task = Task {
                 let relay = Relay(continuation, playback: playback)
                 let outcome = await CoreCancellation.run(qos: .userInitiated) { request in
                     withExtendedLifetime(relay) {
-                        chiaki_bridge.PartyVoiceBridge.run(
-                            request,
-                            UsersBridge.vector(account),
-                            std.string(partyID),
-                            handle,
-                            { facts, context in
-                                guard let facts, let context else {
-                                    return
-                                }
-                                Unmanaged<Relay>.fromOpaque(context).takeUnretainedValue().continuation
-                                    .yield(.status(PartyVoiceBridge.status(of: facts.pointee)))
-                            },
-                            { samples, count, context in
-                                guard let samples, let context else {
-                                    return
-                                }
-                                Unmanaged<Relay>.fromOpaque(context).takeUnretainedValue()
-                                    .playback(UnsafeBufferPointer(start: samples, count: count))
-                            },
-                            Unmanaged.passUnretained(relay).toOpaque()
-                        )
+                        let context = Unmanaged.passUnretained(relay).toOpaque()
+                        switch entry {
+                        case .join(let partyID):
+                            return chiaki_bridge.PartyVoiceBridge.run(
+                                request,
+                                UsersBridge.vector(account),
+                                std.string(partyID),
+                                handle,
+                                relayStatus,
+                                relayPlayback,
+                                context
+                            )
+                        case .start:
+                            return chiaki_bridge.PartyVoiceBridge.start_party(
+                                request,
+                                UsersBridge.vector(account),
+                                handle,
+                                relayStatus,
+                                relayPlayback,
+                                context
+                            )
+                        }
                     }
                 }
                 continuation.yield(.ended(Self.problem(of: outcome)))
@@ -120,7 +155,8 @@ public struct PartyVoiceBridge: Sendable {
                     muted: member.muted
                 )
             },
-            microphoneMuted: facts.microphone_muted
+            microphoneMuted: facts.microphone_muted,
+            partyID: String(facts.party_id)
         )
     }
 
@@ -153,6 +189,8 @@ public struct PartyVoiceBridge: Sendable {
         switch problem {
         case .join_refused:
             .joinRefused
+        case .start_refused:
+            .startRefused
         case .party_unreadable:
             .partyUnreadable
         case .bridge_refused:
@@ -193,6 +231,49 @@ public struct PartyVoiceBridge: Sendable {
         }
         return last.problem.value.map(problem(of:))
     }
+}
+
+/// How a visit becomes a member of its party.
+private enum Entry {
+    /// Joins the party with this session id.
+    case join(String)
+
+    /// Starts a new party.
+    case start
+}
+
+/// Hands a visit's status to the relay its context names.
+///
+/// - Parameters:
+///   - facts: The status.
+///   - context: The relay, unretained.
+private func relayStatus(
+    _ facts: UnsafePointer<chiaki_bridge.VoiceStatusFacts>?,
+    _ context: UnsafeMutableRawPointer?
+) {
+    guard let facts, let context else {
+        return
+    }
+    Unmanaged<Relay>.fromOpaque(context).takeUnretainedValue().continuation
+        .yield(.status(PartyVoiceBridge.status(of: facts.pointee)))
+}
+
+/// Hands a block of the party's voices to the relay its context names.
+///
+/// - Parameters:
+///   - samples: The samples.
+///   - count: How many there are.
+///   - context: The relay, unretained.
+private func relayPlayback(
+    _ samples: UnsafePointer<Int16>?,
+    _ count: Int,
+    _ context: UnsafeMutableRawPointer?
+) {
+    guard let samples, let context else {
+        return
+    }
+    Unmanaged<Relay>.fromOpaque(context).takeUnretainedValue()
+        .playback(UnsafeBufferPointer(start: samples, count: count))
 }
 
 /// Forwards a running visit's reports to its stream and its playback.

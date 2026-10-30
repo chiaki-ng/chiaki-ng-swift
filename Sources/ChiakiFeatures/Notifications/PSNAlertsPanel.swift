@@ -11,13 +11,17 @@ import SwiftUI
 /// account about, with Reply on each message and Mute on each sender, a Join button for each of the account's PS5s
 /// under a party invitation or a joinable game invitation, a Play button once a PS5 joined a game, the switches for
 /// which kinds raise an alert, and the muted senders. A party invitation also offers to join its voice chat on this
-/// device; once joined, the entry lists the party's members with Mute and Leave in one row. A Messages row
-/// opens the account's conversations, and Reply opens a message's conversation, each in place of the list.
+/// device; once joined, the entry lists the party's members with Mute, Leave and, once live, Invite in one row.
+/// Below the Messages row, Start a party starts a new party with its voice chat on this device, and Rejoin your
+/// party joins the last one started again; while in it, that section lists its members with the same controls.
+/// A Messages row opens the account's conversations, Reply opens a message's conversation, and Invite opens the
+/// friend picker, each in place of the list.
 ///
-/// Refresh and Clear all share the top row, an entry's Reply and Mute share theirs, and an invitation's Join
-/// buttons share theirs; every other control, the Messages row included, is a row of its own. Up and Down move between
+/// Refresh and Clear all share the top row, Start a party and Rejoin your party share theirs, an entry's Reply and
+/// Mute share theirs, an invitation's Join buttons share theirs, and the voice chat's Mute, Leave and Invite share
+/// theirs; every other control, the Messages row included, is a row of its own. Up and Down move between
 /// rows, Left and Right along a row, Back closes the panel and focus starts on Refresh, or on the control that
-/// opened a conversation when the panel comes back from it.
+/// opened a conversation or the friend picker when the panel comes back from it.
 struct PSNAlertsPanel: View {
     /// A focus stop of the panel.
     enum Focus: Hashable {
@@ -44,6 +48,12 @@ struct PSNAlertsPanel: View {
         case voiceMute
         /// The Leave button of the party voice chat.
         case voiceLeave
+        /// The Invite button of the party voice chat, which opens the friend picker.
+        case voiceInvite
+        /// The Start a party button.
+        case startParty
+        /// The Rejoin your party button.
+        case rejoinParty
         /// The game invitation alerts switch.
         case invitations
         /// The message alerts switch.
@@ -76,7 +86,14 @@ struct PSNAlertsPanel: View {
 
     var body: some View {
         Group {
-            if let conversation = store.scope(
+            if let invite = store.scope(
+                state: \.destination?.inviteFriends,
+                action: \.destination.inviteFriends
+            ) {
+                PartyInvitePicker(store: invite) {
+                    store.send(.destination(.dismiss))
+                }
+            } else if let conversation = store.scope(
                 state: \.destination?.conversation,
                 action: \.destination.conversation
             ) {
@@ -125,7 +142,7 @@ struct PSNAlertsPanel: View {
         switch store.destination {
         case .conversations(let list) where list.conversation != nil:
             store.send(.destination(.presented(.conversations(.conversation(.dismiss)))))
-        case .conversations, .conversation:
+        case .conversations, .conversation, .inviteFriends:
             store.send(.destination(.dismiss))
         case nil:
             close()
@@ -136,6 +153,7 @@ struct PSNAlertsPanel: View {
         VStack(alignment: .leading, spacing: 16) {
             header
             conversationsButton
+            ownPartySection
             if let note = Self.systemAlertsNote(store.systemAlerts) {
                 Label(note, systemImage: "bell.slash")
                     .font(.caption)
@@ -180,20 +198,17 @@ struct PSNAlertsPanel: View {
         .onMenuExitCommand {
             close()
         }
-        .onChange(of: store.voice.phase.status != nil) { _, inVoice in
-            let next: Focus?
-            if inVoice {
-                next = voiceHandoff
-            } else {
-                switch focus {
-                case .voiceMute, .voiceLeave, nil:
-                    next = .refresh
-                default:
-                    next = voiceHandoff == nil
-                        ? nil
-                        : .refresh
-                }
+        .onChange(of: store.voice.phase) { old, new in
+            guard old.status == nil && new.status != nil || old.visit != nil && new.visit == nil else {
+                return
             }
+            let next = Self.voiceFocus(
+                from: old,
+                to: new,
+                focused: focus,
+                handoff: voiceHandoff,
+                rejoinOffered: store.voiceAvailable && store.voice.startedParty != nil
+            )
             voiceHandoff = nil
             guard let next else {
                 return
@@ -204,6 +219,57 @@ struct PSNAlertsPanel: View {
             } write: { stop in
                 focus = stop
             }
+        }
+    }
+
+    /// Where focus goes when the voice chat starts reporting or ends.
+    ///
+    /// Once a visit reports, focus takes the stop its button handed over, Mute. When a visit of a party the person
+    /// started or rejoined ends as asked, focus lands on Rejoin your party, or on Refresh when it is not offered;
+    /// when such a visit ends with a problem, including before it reported anything, focus returns to the button
+    /// that started it. When a visit joined from an invitation ends, focus inside its controls moves to Refresh.
+    ///
+    /// - Parameters:
+    ///   - old: The phase before.
+    ///   - new: The phase now.
+    ///   - focused: The focused stop.
+    ///   - handoff: The stop a Join, Start or Rejoin button handed focus to, if any.
+    ///   - rejoinOffered: Whether Rejoin your party is shown now.
+    /// - Returns: The stop to focus, or `nil` when focus stays.
+    static func voiceFocus(
+        from old: PartyVoiceMachine.Phase,
+        to new: PartyVoiceMachine.Phase,
+        focused: Focus?,
+        handoff: Focus?,
+        rejoinOffered: Bool
+    ) -> Focus? {
+        if old.status == nil, new.status != nil {
+            return handoff
+        }
+        guard old.visit != nil, new.visit == nil else {
+            return nil
+        }
+        if case .ended(let problem, let party) = new, party.isOwn {
+            guard problem != nil else {
+                return rejoinOffered
+                    ? .rejoinParty
+                    : .refresh
+            }
+            if case .rejoin = party, rejoinOffered {
+                return .rejoinParty
+            }
+            return .startParty
+        }
+        guard old.status != nil else {
+            return nil
+        }
+        switch focused {
+        case .voiceMute, .voiceLeave, .voiceInvite, nil:
+            return .refresh
+        default:
+            return handoff == nil
+                ? nil
+                : .refresh
         }
     }
 
@@ -238,7 +304,8 @@ struct PSNAlertsPanel: View {
         }
         return [[.refresh] + (store.items.isEmpty
                 ? []
-                : [.clearAll]), [.conversations]] + entries + [[.invitations], [.messages]] + store.muted
+                : [.clearAll]), [.conversations]] + ownPartyRows + entries + [[.invitations], [.messages]]
+            + store.muted
             .map {
                 [.unmute($0)]
             }
@@ -253,18 +320,49 @@ struct PSNAlertsPanel: View {
         guard case .party(let party) = item.kind else {
             return []
         }
-        if store.voice.phase.partyID == party.sessionID {
-            switch store.voice.phase {
-            case .joining, .live:
-                return [[.voiceMute, .voiceLeave]]
-            case .requestingPermission, .leaving, .off, .ended:
-                return []
-            }
+        if !voiceIsOwn, store.voice.phase.party == .existing(party.sessionID) {
+            return Self.controlRows(store.voice.phase)
         }
         guard store.voiceAvailable, store.voice.phase.visit == nil else {
             return []
         }
         return [[.joinVoice(item.id)]]
+    }
+
+    /// The stops of the section below the Messages row: the voice chat's controls while this device is in a
+    /// party it started or rejoined, otherwise Start a party and, once one was started, Rejoin your party.
+    private var ownPartyRows: [[Focus]] {
+        let phase = store.voice.phase
+        if voiceIsOwn, phase.visit != nil {
+            return Self.controlRows(phase)
+        }
+        guard store.voiceAvailable, phase.visit == nil else {
+            return []
+        }
+        return [[.startParty] + (store.voice.startedParty == nil
+                ? []
+                : [.rejoinParty])]
+    }
+
+    /// The voice chat's control row: Mute and Leave while it joins, with Invite once it is live.
+    ///
+    /// - Parameter phase: Where the voice chat is.
+    /// - Returns: The rows.
+    static func controlRows(_ phase: PartyVoiceMachine.Phase) -> [[Focus]] {
+        switch phase {
+        case .joining:
+            [[.voiceMute, .voiceLeave]]
+        case .live:
+            [[.voiceMute, .voiceLeave, .voiceInvite]]
+        case .off, .requestingPermission, .leaving, .ended:
+            []
+        }
+    }
+
+    /// Whether the running or latest voice chat belongs in the section below the Messages row rather than under
+    /// an invitation: a party the person started, or the one they rejoin.
+    private var voiceIsOwn: Bool {
+        store.voice.phase.lastParty?.isOwn ?? false
     }
 
     /// Whether an entry offers Reply: a message whose push named its conversation's thread.
@@ -405,8 +503,10 @@ struct PSNAlertsPanel: View {
                     case .mute(let id), .reply(let id), .joinHome(let id, _), .playOn(let id, _),
                          .playInCloud(let id), .joinVoice(let id):
                         target = id
-                    case .voiceMute, .voiceLeave:
-                        target = Self.voiceControlsID
+                    case .voiceMute, .voiceLeave, .voiceInvite:
+                        target = voiceIsOwn
+                            ? nil
+                            : Self.voiceControlsID
                     case .refresh:
                         target = store.items.first?.id
                     default:
@@ -519,44 +619,11 @@ struct PSNAlertsPanel: View {
     @ViewBuilder private func voiceSection(_ id: String, session: String) -> some View {
         let phase = store.voice.phase
         VStack(alignment: .leading, spacing: 6) {
-            if phase.partyID == session {
-                Text(Self.voiceNote(phase))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if let status = phase.status {
-                    ForEach(status.members) { member in
-                        voiceMember(member)
-                    }
-                }
-                if phase.status != nil {
-                    HStack(spacing: 8) {
-                        stopButton(.voiceMute) {
-                            store.send(.muteVoice(!(phase.status?.microphoneMuted ?? false)))
-                        } label: {
-                            Label(
-                                phase.status?.microphoneMuted == true
-                                    ? "Unmute"
-                                    : "Mute",
-                                systemImage: phase.status?.microphoneMuted == true
-                                    ? "mic.slash.fill"
-                                    : "mic.fill"
-                            )
-                            .font(.callout.weight(.medium))
-                        }
-                        .focusBorderShape(.capsule)
-                        stopButton(.voiceLeave) {
-                            focus = .refresh
-                            store.send(.leaveVoice)
-                        } label: {
-                            Label("Leave voice chat", systemImage: "phone.down.fill")
-                                .font(.callout.weight(.medium))
-                        }
-                        .focusBorderShape(.capsule)
-                    }
-                    .id(Self.voiceControlsID)
-                }
+            if !voiceIsOwn, phase.party == .existing(session) {
+                voiceDetails(phase, scrollID: Self.voiceControlsID)
             } else if store.voiceAvailable, phase.visit == nil {
-                if case .ended(let problem?) = phase {
+                if case .ended(let problem?, _) = phase, !voiceIsOwn,
+                   phase.lastParty == .existing(session) {
                     Text(Self.problemNote(problem))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -574,6 +641,102 @@ struct PSNAlertsPanel: View {
             }
         }
         .padding(.leading, 44)
+    }
+
+    @ViewBuilder private var ownPartySection: some View {
+        let phase = store.voice.phase
+        if voiceIsOwn, phase.visit != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your party").font(.callout.weight(.semibold))
+                voiceDetails(phase, scrollID: nil)
+            }
+        } else if store.voiceAvailable, phase.visit == nil {
+            VStack(alignment: .leading, spacing: 6) {
+                if case .ended(let problem?, _) = phase, voiceIsOwn {
+                    Text(Self.problemNote(problem))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    stopButton(.startParty) {
+                        voiceHandoff = .voiceMute
+                        store.send(.startParty)
+                    } label: {
+                        Label("Start a party", systemImage: "person.2.wave.2.fill")
+                            .font(.callout.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .focusBorderShape(.capsule)
+                    .accessibilityHint("Starts a party with voice chat on this Mac")
+                    if store.voice.startedParty != nil {
+                        stopButton(.rejoinParty) {
+                            voiceHandoff = .voiceMute
+                            store.send(.rejoinParty)
+                        } label: {
+                            Label("Rejoin your party", systemImage: "arrow.uturn.backward")
+                                .font(.callout.weight(.medium))
+                                .lineLimit(1)
+                        }
+                        .focusBorderShape(.capsule)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A running voice chat: the line about where it is, its members, and its control row.
+    ///
+    /// - Parameters:
+    ///   - phase: Where the voice chat is.
+    ///   - scrollID: The scroll id of the control row, when it sits in the scrolling list.
+    /// - Returns: The voice chat's views.
+    @ViewBuilder private func voiceDetails(_ phase: PartyVoiceMachine.Phase, scrollID: String?) -> some View {
+        Text(Self.voiceNote(phase))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if let status = phase.status {
+            ForEach(status.members) { member in
+                voiceMember(member)
+            }
+            HStack(spacing: 8) {
+                stopButton(.voiceMute) {
+                    store.send(.muteVoice(!status.microphoneMuted))
+                } label: {
+                    Label(
+                        status.microphoneMuted
+                            ? "Unmute"
+                            : "Mute",
+                        systemImage: status.microphoneMuted
+                            ? "mic.slash.fill"
+                            : "mic.fill"
+                    )
+                    .font(.callout.weight(.medium))
+                }
+                .focusBorderShape(.capsule)
+                stopButton(.voiceLeave) {
+                    focus = .refresh
+                    store.send(.leaveVoice)
+                } label: {
+                    Label("Leave", systemImage: "phone.down.fill")
+                        .font(.callout.weight(.medium))
+                }
+                .focusBorderShape(.capsule)
+                .accessibilityLabel("Leave voice chat")
+                if case .live = phase {
+                    stopButton(.voiceInvite) {
+                        returnFocus = .voiceInvite
+                        store.send(.inviteToVoice)
+                    } label: {
+                        Label("Invite", systemImage: "person.badge.plus")
+                            .font(.callout.weight(.medium))
+                    }
+                    .focusBorderShape(.capsule)
+                    .accessibilityLabel("Invite friends")
+                }
+            }
+            .id(scrollID)
+        }
     }
 
     private func voiceMember(_ member: PartyVoiceMember) -> some View {
@@ -624,12 +787,20 @@ struct PSNAlertsPanel: View {
         switch phase {
         case .requestingPermission:
             return "Waiting for microphone access"
-        case .joining(_, _, let status):
-            return status.stage == .connecting
-                ? "Connecting to the party's voice chat"
-                : "Joining the party"
+        case .joining(_, let party, let status):
+            if status.stage == .connecting {
+                return "Connecting to the party's voice chat"
+            }
+            switch party {
+            case .new:
+                return "Starting a party"
+            case .rejoin:
+                return "Rejoining your party"
+            case .existing:
+                return "Joining the party"
+            }
         case .live:
-            return "In voice chat on this Mac, through PlayStation Network's voice server"
+            return "In voice chat on this Mac"
         case .leaving:
             return "Leaving the voice chat"
         case .off, .ended:
@@ -648,9 +819,11 @@ struct PSNAlertsPanel: View {
         case .signedOut:
             "Sign in to PlayStation Network again to join voice chat."
         case .microphoneDenied:
-            "Allow chiaki-ng to use the microphone in System Settings to join voice chat."
+            "Allow chiaki-ng to use the microphone in System Settings to use voice chat."
         case .joinRefused:
             "PlayStation Network didn't let you join this party."
+        case .startRefused:
+            "PlayStation Network didn't start the party. Try again."
         case .partyUnreadable, .bridgeRefused, .connectionFailed:
             "Couldn't connect to the party's voice chat. Try again."
         case .connectionLost:

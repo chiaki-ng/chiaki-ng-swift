@@ -14,7 +14,8 @@ public enum AlertsPanel: Equatable, Sendable {
 
 /// Owns what PSN tells the selected account as it happens: game and party invitations and messages from the account's
 /// push channel, the game and party invitations listed when the Notifications panel opens, the unseen count, which
-/// of them raise an alert, a home PS5 joining a party, and the party voice chat this device joins.
+/// of them raise an alert, a home PS5 joining a party, and the party voice chat this device joins or starts, with
+/// inviting friends to it.
 ///
 /// The watch and the listing each move through their own state machine, and every completion carries the
 /// operation that started it, so an answer for an earlier account or listing never lands. Alerts pass a
@@ -62,6 +63,8 @@ public enum AlertsPanel: Equatable, Sendable {
         case conversations(ConversationsFeature)
         /// One conversation, opened from a message.
         case conversation(ConversationFeature)
+        /// The friend picker that invites friends to the party whose voice chat this device is in.
+        case inviteFriends(InviteFriendsFeature)
     }
 
     /// A PS5 of the account that can join a party, as the Notifications panel offers it.
@@ -354,6 +357,15 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The person asked to join a party's voice chat on this device.
         case joinVoice(String)
 
+        /// The person asked to start a new party and join its voice chat on this device as its first member.
+        case startParty
+
+        /// The person asked to join the voice chat of the party they last started again, in the same session.
+        case rejoinParty
+
+        /// The person asked to invite friends to the party whose voice chat this device is in.
+        case inviteToVoice
+
         /// The person asked to leave the party voice chat.
         case leaveVoice
 
@@ -548,7 +560,7 @@ public enum AlertsPanel: Equatable, Sendable {
                 }
                 return .send(.delegate(.playInCloud(invitation)))
             case let .homeJoinFinished(operation, failure):
-                guard case let .joining(session, console, operation) = state.homeJoin else {
+                guard case .joining(let session, let console, operation) = state.homeJoin else {
                     return .none
                 }
                 guard let failure else {
@@ -558,13 +570,24 @@ public enum AlertsPanel: Equatable, Sendable {
                 state.homeJoin = .failed(session: session, console: console, failure)
                 return note("Alerts: the party join failed: \(failure)")
             case .joinVoice(let session):
-                guard let profile = state.watch.profile, state.voiceAvailable else {
+                return enterVoice(.join(uuid(), partyID: session), state: &state)
+            case .startParty:
+                return enterVoice(.startParty(uuid()), state: &state)
+            case .rejoinParty:
+                guard state.voice.startedParty != nil else {
                     return .none
                 }
-                if state.voice.phase.visit == nil {
-                    state.voiceProfile = profile
+                return enterVoice(.rejoin(uuid()), state: &state)
+            case .inviteToVoice:
+                guard case .live = state.voice.phase, let profile = state.voiceProfile,
+                      let party = state.voice.phase.partyID else {
+                    return .none
                 }
-                return voice(.join(uuid(), partyID: session), state: &state)
+                state.destination = .inviteFriends(InviteFriendsFeature.State(
+                    profile: profile,
+                    partyID: party
+                ))
+                return .send(.destination(.presented(.inviteFriends(.appeared))))
             case .leaveVoice:
                 return voice(.leave, state: &state)
             case .muteVoice(let muted):
@@ -621,6 +644,12 @@ public enum AlertsPanel: Equatable, Sendable {
             case .closed:
                 state.panel = .closed
                 return .none
+            case .destination(.presented(.inviteFriends(.send))):
+                guard case .live = state.voice.phase else {
+                    state.destination = nil
+                    return .cancel(id: InviteFriendsFeature.CancelID.send)
+                }
+                return .none
             case .settings, .delegate, .destination:
                 return .none
             }
@@ -628,8 +657,19 @@ public enum AlertsPanel: Equatable, Sendable {
         .ifLet(\.$destination, action: \.destination)
     }
 
+    private func enterVoice(_ event: PartyVoiceMachine.Event, state: inout State) -> Effect<Action> {
+        guard let profile = state.watch.profile, state.voiceAvailable, state.voice.phase.visit == nil else {
+            return .none
+        }
+        state.voiceProfile = profile
+        return voice(event, state: &state)
+    }
+
     private func voice(_ event: PartyVoiceMachine.Event, state: inout State) -> Effect<Action> {
         let commands = state.voice.handle(event)
+        if case .inviteFriends = state.destination, !Self.isLive(state.voice.phase) {
+            state.destination = nil
+        }
         guard let profile = state.voiceProfile else {
             return .none
         }
@@ -649,6 +689,16 @@ public enum AlertsPanel: Equatable, Sendable {
                     }
                     .cancellable(id: CancelID.voice, cancelInFlight: true)
                 )
+            case .startParty(let visit):
+                Effect.merge(
+                    note("Alerts: starting a party with voice chat on this device"),
+                    .run { [partyVoice] send in
+                        for await reported in partyVoice.startParty(visit, profile) {
+                            await send(.voiceEvent(visit, reported))
+                        }
+                    }
+                    .cancellable(id: CancelID.voice, cancelInFlight: true)
+                )
             case .stop(let visit):
                 Effect.run { [partyVoice] _ in
                     partyVoice.leave(visit)
@@ -659,6 +709,17 @@ public enum AlertsPanel: Equatable, Sendable {
                 }
             }
         })
+    }
+
+    /// Whether the voice chat is live, the only phase the friend picker stays open in.
+    ///
+    /// - Parameter phase: Where the voice chat is.
+    /// - Returns: `true` while live.
+    static func isLive(_ phase: PartyVoiceMachine.Phase) -> Bool {
+        if case .live = phase {
+            return true
+        }
+        return false
     }
 
     private func watch(_ profile: ProfileID?, state: inout State) -> Effect<Action> {
@@ -811,7 +872,7 @@ public enum AlertsPanel: Equatable, Sendable {
             return .send(.destination(.presented(.conversation(.refresh))))
         case .conversations(let list) where list.conversation?.groupID == message.groupID:
             return .send(.destination(.presented(.conversations(.conversation(.presented(.refresh))))))
-        case .conversations, .conversation, nil:
+        case .conversations, .conversation, .inviteFriends, nil:
             return nil
         }
     }

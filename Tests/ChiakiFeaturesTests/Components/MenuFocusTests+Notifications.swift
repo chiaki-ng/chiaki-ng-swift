@@ -388,7 +388,7 @@ extension MenuFocusTests {
         await harness.open()
         _ = testNavigator.inputMode.controllerInput()
         await harness.pause(300)
-        await harness.send([.down, .down, .down, .confirm])
+        await harness.send([.down, .down, .down, .down, .confirm])
         await waitUntil(harness) {
             store.voice.phase.status?.stage == .live
         }
@@ -411,5 +411,267 @@ extension MenuFocusTests {
             closes.count == 1
         }
         #expect(closes.count == 1)
+    }
+}
+
+private final class StartedParty: Sendable {
+    let events: AsyncStream<PartyVoiceEvent>
+    let continuation: AsyncStream<PartyVoiceEvent>.Continuation
+    let joined = LockIsolated<[String]>([])
+    let left = LockIsolated(0)
+    let invited = LockIsolated<[InvitationTarget]>([])
+
+    init() {
+        (events, continuation) = AsyncStream.makeStream()
+    }
+}
+
+@MainActor private func startedPartyPanel(_ party: StartedParty) -> StoreOf<PSNAlertsFeature> {
+    var state = PSNAlertsFeature.State()
+    state.watch = .watching(ProfileID(uuid: UUID(1)), UUID(0))
+    state.voiceAvailable = true
+    let status = PartyVoiceStatus(stage: .live, members: [
+        PartyVoiceMember(id: "1", onlineID: "me", isYou: true, heard: true, talking: false, muted: false)
+    ], partyID: "p-new")
+    let store = Store(initialState: state) {
+        PSNAlertsFeature()
+    } withDependencies: {
+        $0.uuid = .incrementing
+        $0.settings = .inMemory()
+        $0.platform.notificationPermission = {
+            .allowed
+        }
+        $0.streamSession = StreamSessionClient(
+            invitations: { _ throws(CloudInvitationFailure) in
+                []
+            },
+            friends: { _ throws(CloudInvitationFailure) in
+                [PSNFriend(id: "222", onlineID: "Friend", online: true)]
+            },
+            inviteFriends: { _, target, _ throws(CloudInvitationFailure) in
+                party.invited.withValue {
+                    $0.append(target)
+                }
+            }
+        )
+        $0.partyVoice = PartyVoiceClient(
+            available: {
+                true
+            },
+            requestMicrophone: {
+                true
+            },
+            start: { _, _, joined in
+                party.joined.withValue {
+                    $0.append(joined)
+                }
+                return AsyncStream { _ in
+                }
+            },
+            startParty: { _, _ in
+                party.continuation.yield(.status(status))
+                return party.events
+            },
+            leave: { _ in
+                party.left.withValue {
+                    $0 += 1
+                }
+                party.continuation.yield(.ended(nil))
+                party.continuation.finish()
+            },
+            setMuted: { _, _ in
+            }
+        )
+    }
+    store.send(.settings(.appeared))
+    return store
+}
+
+extension MenuFocusTests {
+    @Test func aPartyIsStartedFriendsAreInvitedAndItIsRejoinedWithTheController() async {
+        let party = StartedParty()
+        let store = startedPartyPanel(party)
+        let closes = PanelCloses()
+        let harness = MenuFocusHarness(width: 600, height: 1000) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+                closes.count += 1
+            })
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        let refresh = harness.focusedFrame
+        await harness.send([.down, .down])
+        let start = harness.focusedFrame
+        #expect(start.maxY < refresh.minY)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            store.voice.phase.status?.stage == .live
+        }
+        #expect(store.voice.startedParty == "p-new")
+        await harness.pause(300)
+        await harness.send([.right, .right, .confirm])
+        await waitUntil(harness) {
+            store.destination?.inviteFriends?.listed.isEmpty == false
+        }
+        #expect(party.left.value == 0)
+        await harness.pause(300)
+        await harness.send([.down, .confirm])
+        await waitUntil(harness) {
+            store.destination?.inviteFriends?.selected == ["222"]
+        }
+        #expect(store.destination?.inviteFriends?.selected == ["222"])
+        await harness.send([.up, .confirm])
+        await waitUntil(harness) {
+            party.invited.value == [.party("p-new")]
+        }
+        #expect(party.invited.value == [.party("p-new")])
+        await harness.send(.back)
+        await waitUntil(harness) {
+            store.destination == nil
+        }
+        #expect(closes.count == 0)
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            store.destination != nil
+        }
+        #expect(store.destination?.inviteFriends != nil)
+        await harness.send(.back)
+        await waitUntil(harness) {
+            store.destination == nil
+        }
+        await harness.pause(300)
+        await harness.send([.left, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase.visit == nil
+        }
+        #expect(party.left.value == 1)
+        #expect(party.joined.value.isEmpty)
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            party.joined.value == ["p-new"]
+        }
+        #expect(party.joined.value == ["p-new"])
+        await harness.send(.back)
+        await waitUntil(harness) {
+            closes.count == 1
+        }
+        #expect(closes.count == 1)
+    }
+}
+
+private final class StartAttempts: Sendable {
+    let asked = LockIsolated(0)
+    let started = LockIsolated(0)
+}
+
+@MainActor private func failingStartPanel(
+    _ attempts: StartAttempts,
+    microphone: Bool
+) -> StoreOf<PSNAlertsFeature> {
+    var state = PSNAlertsFeature.State()
+    state.watch = .watching(ProfileID(uuid: UUID(1)), UUID(0))
+    state.voiceAvailable = true
+    let store = Store(initialState: state) {
+        PSNAlertsFeature()
+    } withDependencies: {
+        $0.uuid = .incrementing
+        $0.settings = .inMemory()
+        $0.platform.notificationPermission = {
+            .allowed
+        }
+        $0.partyVoice = PartyVoiceClient(
+            available: {
+                true
+            },
+            requestMicrophone: {
+                attempts.asked.withValue {
+                    $0 += 1
+                }
+                return microphone
+            },
+            start: { _, _, _ in
+                AsyncStream { _ in
+                }
+            },
+            startParty: { _, _ in
+                attempts.started.withValue {
+                    $0 += 1
+                }
+                return AsyncStream { continuation in
+                    continuation.yield(.ended(.startRefused))
+                    continuation.finish()
+                }
+            },
+            leave: { _ in
+            },
+            setMuted: { _, _ in
+            }
+        )
+    }
+    store.send(.settings(.appeared))
+    return store
+}
+
+extension MenuFocusTests {
+    @Test func aDeniedMicrophoneReturnsFocusToStartAParty() async {
+        let attempts = StartAttempts()
+        let store = failingStartPanel(attempts, microphone: false)
+        let harness = MenuFocusHarness(width: 600, height: 800) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+            })
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send([.down, .down, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase == .ended(.microphoneDenied, party: .new)
+        }
+        #expect(attempts.asked.value == 1)
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            attempts.asked.value == 2
+        }
+        #expect(attempts.asked.value == 2)
+        #expect(attempts.started.value == 0)
+    }
+
+    @Test func aRefusedStartReturnsFocusToStartAParty() async {
+        let attempts = StartAttempts()
+        let store = failingStartPanel(attempts, microphone: true)
+        let harness = MenuFocusHarness(width: 600, height: 800) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+            })
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send([.down, .down, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase == .ended(.startRefused, party: .new)
+        }
+        #expect(attempts.started.value == 1)
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            attempts.started.value == 2
+        }
+        #expect(attempts.started.value == 2)
     }
 }

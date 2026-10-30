@@ -20,57 +20,16 @@ extension PartyVoiceClient {
                 await PartyVoiceAudio.requestPermission()
             },
             start: { visit, profile, partyID in
-                AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation in
-                    let task = Task {
-                        guard let account = try? await accounts.accountID(of: profile.uuid) else {
-                            continuation.yield(.ended(.signedOut))
-                            continuation.finish()
-                            return
-                        }
-                        guard let audio = PartyVoiceAudio() else {
-                            continuation.yield(.ended(.unavailable))
-                            continuation.finish()
-                            return
-                        }
-                        guard let handle = visits.open(visit) else {
-                            continuation.yield(.ended(nil))
-                            continuation.finish()
-                            return
-                        }
-                        let events = bridge
-                            .visit(account: account, partyID: partyID, handle: handle) { samples in
-                                audio.play(samples)
-                            }
-                        var audioStarted = false
-                        var audioRetry: Task<Void, Never>?
-                        for await event in events {
-                            if case .status(let status) = event, status.stage == .live, !audioStarted,
-                               audioRetry == nil {
-                                // The input device can refuse the first start, for example while another
-                                // app holds it, so starting is retried for a few seconds.
-                                audioRetry = Task {
-                                    for _ in 0 ..< 10 {
-                                        if Task.isCancelled { return }
-                                        if audio.start(send: { samples in
-                                            _ = bridge.sendMicrophone(handle: handle, samples: samples)
-                                        }) {
-                                            return
-                                        }
-                                        try? await Task.sleep(for: .milliseconds(500))
-                                    }
-                                }
-                                audioStarted = true
-                            }
-                            continuation.yield(event)
-                        }
-                        audioRetry?.cancel()
-                        await audioRetry?.value
-                        audio.stop()
-                        visits.close(visit)
-                        continuation.finish()
+                run(visit, profile: profile, accounts: accounts, visits: visits) { account, handle, audio in
+                    bridge.visit(account: account, partyID: partyID, handle: handle) { samples in
+                        audio.play(samples)
                     }
-                    continuation.onTermination = { _ in
-                        task.cancel()
+                }
+            },
+            startParty: { visit, profile in
+                run(visit, profile: profile, accounts: accounts, visits: visits) { account, handle, audio in
+                    bridge.startParty(account: account, handle: handle) { samples in
+                        audio.play(samples)
                     }
                 }
             },
@@ -83,8 +42,88 @@ extension PartyVoiceClient {
                 if let handle = visits.handle(of: visit) {
                     bridge.setMuted(handle: handle, muted: muted)
                 }
+            },
+            leaveAll: { limit in
+                for handle in visits.running {
+                    bridge.leave(handle: handle)
+                }
+                let deadline = ContinuousClock.now.advanced(by: limit)
+                while !visits.running.isEmpty, ContinuousClock.now < deadline {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                return visits.running.isEmpty
             }
         )
+    }
+}
+
+/// Runs one visit: finds the profile's account, opens the audio and a handle, starts the visit through `open`,
+/// starts the microphone once the visit is live, and stops the audio when the visit ends.
+///
+/// - Parameters:
+///   - visit: The app's visit id.
+///   - profile: The profile the visit runs as.
+///   - accounts: The app's account service.
+///   - visits: The running visits' handles.
+///   - open: Starts the core visit for the account, handle and audio.
+/// - Returns: The visit's events, ending with `ChiakiModels/PartyVoiceEvent/ended(_:)`.
+private func run(
+    _ visit: UUID,
+    profile: ProfileID,
+    accounts: AccountService,
+    visits: PartyVoiceVisits,
+    open: @escaping @Sendable (AccountID, UInt64, PartyVoiceAudio) -> AsyncStream<PartyVoiceEvent>
+) -> AsyncStream<PartyVoiceEvent> {
+    let bridge = PartyVoiceBridge()
+    return AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation in
+        let task = Task {
+            guard let account = try? await accounts.accountID(of: profile.uuid) else {
+                continuation.yield(.ended(.signedOut))
+                continuation.finish()
+                return
+            }
+            guard let audio = PartyVoiceAudio() else {
+                continuation.yield(.ended(.unavailable))
+                continuation.finish()
+                return
+            }
+            guard let handle = visits.open(visit) else {
+                continuation.yield(.ended(nil))
+                continuation.finish()
+                return
+            }
+            let events = open(account, handle, audio)
+            var audioStarted = false
+            var audioRetry: Task<Void, Never>?
+            for await event in events {
+                if case .status(let status) = event, status.stage == .live, !audioStarted,
+                   audioRetry == nil {
+                    audioRetry = Task {
+                        for _ in 0 ..< 10 {
+                            if Task.isCancelled {
+                                return
+                            }
+                            if audio.start(send: { samples in
+                                _ = bridge.sendMicrophone(handle: handle, samples: samples)
+                            }) {
+                                return
+                            }
+                            try? await Task.sleep(for: .milliseconds(500))
+                        }
+                    }
+                    audioStarted = true
+                }
+                continuation.yield(event)
+            }
+            audioRetry?.cancel()
+            await audioRetry?.value
+            audio.stop()
+            visits.close(visit)
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in
+            task.cancel()
+        }
     }
 }
 
@@ -139,6 +178,15 @@ final class PartyVoiceVisits: @unchecked Sendable {
             lock.unlock()
         }
         return handles[visit]
+    }
+
+    /// The handles of the visits that are running now.
+    var running: [UInt64] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return Array(handles.values)
     }
 
     /// Forgets a finished visit.

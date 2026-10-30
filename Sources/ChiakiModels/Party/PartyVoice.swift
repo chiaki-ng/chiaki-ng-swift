@@ -2,7 +2,7 @@ import Foundation
 
 /// How far a visit to a party's voice chat has got, as the core reports it.
 public enum PartyVoiceStage: Equatable, Sendable {
-    /// Joining the party and finding its voice bridge.
+    /// Joining the party, or starting a new one, and finding its voice bridge.
     case joining
 
     /// Connecting to the voice bridge.
@@ -34,6 +34,9 @@ public enum PartyVoiceProblem: Equatable, Sendable {
 
     /// PSN refused to let the user join, or the party is gone.
     case joinRefused
+
+    /// PSN refused to start a new party.
+    case startRefused
 
     /// The party could not be read.
     case partyUnreadable
@@ -110,6 +113,10 @@ public struct PartyVoiceStatus: Equatable, Sendable {
     /// Whether the user's microphone is muted.
     public let microphoneMuted: Bool
 
+    /// The party's session id: the one joined, or the one PSN gave a party the user started, which is empty
+    /// until PSN has created it. Friends are invited to this party.
+    public let partyID: String
+
     /// Describes a status.
     ///
     /// - Parameters:
@@ -117,16 +124,41 @@ public struct PartyVoiceStatus: Equatable, Sendable {
     ///   - problem: Why it ended, if it failed.
     ///   - members: The members, the user first.
     ///   - microphoneMuted: Whether the microphone is muted.
+    ///   - partyID: The party's session id, empty while a started party is being created.
     public init(
         stage: PartyVoiceStage,
         problem: PartyVoiceProblem? = nil,
         members: [PartyVoiceMember] = [],
-        microphoneMuted: Bool = false
+        microphoneMuted: Bool = false,
+        partyID: String = ""
     ) {
         self.stage = stage
         self.problem = problem
         self.members = members
         self.microphoneMuted = microphoneMuted
+        self.partyID = partyID
+    }
+}
+
+/// Which party a voice visit is for.
+public enum PartyVoiceParty: Equatable, Sendable {
+    /// An existing party the user was invited to, by its session id.
+    case existing(String)
+
+    /// A new party the user starts, which PSN creates as the visit begins.
+    case new
+
+    /// The party the user started earlier on this device, joined again by its session id without an invitation.
+    case rejoin(String)
+
+    /// Whether the user started this party on this device, now or earlier.
+    public var isOwn: Bool {
+        switch self {
+        case .existing:
+            false
+        case .new, .rejoin:
+            true
+        }
     }
 }
 

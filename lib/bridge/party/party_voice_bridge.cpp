@@ -20,8 +20,11 @@ constexpr auto cancel_poll = std::chrono::milliseconds{50};
 
 auto facts_of(const libchiaking::party::VoiceChatStatus& status)
     -> VoiceStatusFacts {
-  VoiceStatusFacts facts{
-      status.stage, status.problem, {}, status.microphone_muted};
+  VoiceStatusFacts facts{status.stage,
+                         status.problem,
+                         {},
+                         status.microphone_muted,
+                         status.party_id};
   for (const auto& member : status.members) {
     facts.members.push_back(VoiceMemberFacts{
         std::to_string(member.account_id), member.online_id, member.you,
@@ -126,19 +129,10 @@ class Visits {
   std::set<std::uint64_t> pending_leaves_;
 };
 
-}  // namespace
-
-auto PartyVoiceBridge::available() -> bool {
-  return Boundary::fenced(false, []() -> bool {
-    const auto opened = Opened::shared();
-    return opened && opened->chiaki().party_voice().available();
-  });
-}
-
-auto PartyVoiceBridge::run(const Request& request, const Bytes& account_id,
-                           const std::string& party_id, std::uint64_t handle,
-                           VoiceStatusArrived status,
-                           VoicePlaybackArrived playback, void* context)
+template <class Open>
+auto run_visit(const Request& request, const Bytes& account_id,
+               std::uint64_t handle, VoiceStatusArrived status,
+               VoicePlaybackArrived playback, void* context, Open open)
     -> VoiceChatOutcome {
   VoiceChatOutcome closed{};
   closed.closed = true;
@@ -154,7 +148,7 @@ auto PartyVoiceBridge::run(const Request& request, const Bytes& account_id,
       return outcome;
     }
     Relay relay{status, playback, context};
-    auto joined = opened->chiaki().party_voice().join(*user, party_id, relay);
+    auto joined = open(opened->chiaki().party_voice(), *user, relay);
     if (!joined) {
       outcome.refusal = joined.error();
       return outcome;
@@ -179,6 +173,39 @@ auto PartyVoiceBridge::run(const Request& request, const Bytes& account_id,
     outcome.last = relay.last();
     return outcome;
   });
+}
+
+}  // namespace
+
+auto PartyVoiceBridge::available() -> bool {
+  return Boundary::fenced(false, []() -> bool {
+    const auto opened = Opened::shared();
+    return opened && opened->chiaki().party_voice().available();
+  });
+}
+
+auto PartyVoiceBridge::run(const Request& request, const Bytes& account_id,
+                           const std::string& party_id, std::uint64_t handle,
+                           VoiceStatusArrived status,
+                           VoicePlaybackArrived playback, void* context)
+    -> VoiceChatOutcome {
+  return run_visit(request, account_id, handle, status, playback, context,
+                   [&](libchiaking::party::PartyVoice& voice,
+                       libchiaking::users::PsUser& user, Relay& relay) {
+                     return voice.join(user, party_id, relay);
+                   });
+}
+
+auto PartyVoiceBridge::start_party(const Request& request,
+                                   const Bytes& account_id,
+                                   std::uint64_t handle,
+                                   VoiceStatusArrived status,
+                                   VoicePlaybackArrived playback, void* context)
+    -> VoiceChatOutcome {
+  return run_visit(request, account_id, handle, status, playback, context,
+                   [](libchiaking::party::PartyVoice& voice,
+                      libchiaking::users::PsUser& user,
+                      Relay& relay) { return voice.start_party(user, relay); });
 }
 
 void PartyVoiceBridge::leave(std::uint64_t handle) {

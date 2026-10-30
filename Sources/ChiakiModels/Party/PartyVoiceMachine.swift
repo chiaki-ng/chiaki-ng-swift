@@ -1,7 +1,10 @@
 import Foundation
 
-/// The state machine of the app's party voice chat: microphone permission, joining, in the party, leaving and
-/// ending.
+/// The state machine of the app's party voice chat: microphone permission, joining an existing party, starting a
+/// new one or rejoining the one started last, in the party, leaving and ending.
+///
+/// The machine remembers the party the user started last, once its visit reports the session id, so it can be
+/// rejoined in the same session; a refused rejoin forgets it.
 ///
 /// Every asynchronous completion carries the visit id that started it, so a late report from an abandoned
 /// visit changes nothing. ``handle(_:)`` returns the commands the caller must carry out.
@@ -11,20 +14,20 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         /// Not in any party's voice chat.
         case off
 
-        /// Waiting for microphone access before joining a party.
-        case requestingPermission(UUID, partyID: String)
+        /// Waiting for microphone access before joining or starting a party.
+        case requestingPermission(UUID, party: PartyVoiceParty)
 
         /// The visit is joining or connecting, with its latest status.
-        case joining(UUID, partyID: String, PartyVoiceStatus)
+        case joining(UUID, party: PartyVoiceParty, PartyVoiceStatus)
 
         /// The visit is in the voice chat, with its latest status.
-        case live(UUID, partyID: String, PartyVoiceStatus)
+        case live(UUID, party: PartyVoiceParty, PartyVoiceStatus)
 
         /// The visit is leaving.
-        case leaving(UUID, partyID: String)
+        case leaving(UUID, party: PartyVoiceParty)
 
-        /// The last visit ended, with the problem that ended it, if any.
-        case ended(PartyVoiceProblem?)
+        /// The last visit ended, with the problem that ended it, if any, and the party it was for.
+        case ended(PartyVoiceProblem?, party: PartyVoiceParty)
 
         /// The visit id that holds the voice chat, if any.
         public var visit: UUID? {
@@ -37,14 +40,41 @@ public struct PartyVoiceMachine: Equatable, Sendable {
             }
         }
 
-        /// The party the voice chat is for, if any.
-        public var partyID: String? {
+        /// Which party the voice chat is for, if any.
+        public var party: PartyVoiceParty? {
             switch self {
             case .requestingPermission(_, let party), .joining(_, let party, _), .live(_, let party, _),
                  .leaving(_, let party):
                 party
             case .off, .ended:
                 nil
+            }
+        }
+
+        /// The session id of the party the voice chat is for: the existing party's, or a started party's once
+        /// PSN has created it and the visit has reported it.
+        public var partyID: String? {
+            switch party {
+            case .existing(let id), .rejoin(let id):
+                id
+            case .new:
+                status.flatMap { status in
+                    status.partyID.isEmpty
+                        ? nil
+                        : status.partyID
+                }
+            case nil:
+                nil
+            }
+        }
+
+        /// The party of the running visit, or of the one that ended last.
+        public var lastParty: PartyVoiceParty? {
+            switch self {
+            case .ended(_, let party):
+                party
+            case .off, .requestingPermission, .joining, .live, .leaving:
+                party
             }
         }
 
@@ -61,8 +91,16 @@ public struct PartyVoiceMachine: Equatable, Sendable {
 
     /// Something that happened to the voice chat.
     public enum Event: Equatable, Sendable {
-        /// The user asked to join a party's voice chat; the id names a new visit.
+        /// The user asked to join an existing party's voice chat; the id names a new visit.
         case join(UUID, partyID: String)
+
+        /// The user asked to start a new party and join its voice chat as its first member; the id names a new
+        /// visit.
+        case startParty(UUID)
+
+        /// The user asked to join the party they started last again, in the same session; the id names a new
+        /// visit. Nothing happens when no party was started.
+        case rejoin(UUID)
 
         /// The microphone permission answer for a visit.
         case permission(UUID, granted: Bool)
@@ -88,8 +126,11 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         /// Ask for microphone access for a visit.
         case requestPermission(UUID)
 
-        /// Start a visit to a party.
+        /// Start a visit to an existing party.
         case start(UUID, partyID: String)
+
+        /// Start a new party and a visit to its voice chat.
+        case startParty(UUID)
 
         /// Ask a visit to leave.
         case stop(UUID)
@@ -101,11 +142,18 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     /// The current phase.
     public private(set) var phase = Phase.off
 
+    /// The session id of the party the user started last, offered to rejoin; `nil` before one was started or
+    /// after a rejoin was refused.
+    public private(set) var startedParty: String?
+
     /// Creates a machine.
     ///
-    /// - Parameter phase: The starting phase.
-    public init(phase: Phase = .off) {
+    /// - Parameters:
+    ///   - phase: The starting phase.
+    ///   - startedParty: The party the user started last.
+    public init(phase: Phase = .off, startedParty: String? = nil) {
         self.phase = phase
+        self.startedParty = startedParty
     }
 
     /// Applies an event.
@@ -115,7 +163,11 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     public mutating func handle(_ event: Event) -> [Command] {
         switch event {
         case let .join(id, party):
-            join(id, party: party)
+            ask(id, for: .existing(party))
+        case .startParty(let id):
+            ask(id, for: .new)
+        case .rejoin(let id):
+            rejoin(id)
         case let .permission(id, granted):
             permission(id, granted: granted)
         case let .status(id, status):
@@ -131,14 +183,21 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         }
     }
 
-    private mutating func join(_ id: UUID, party: String) -> [Command] {
+    private mutating func ask(_ id: UUID, for party: PartyVoiceParty) -> [Command] {
         switch phase {
         case .off, .ended:
-            phase = .requestingPermission(id, partyID: party)
+            phase = .requestingPermission(id, party: party)
             return [.requestPermission(id)]
         case .requestingPermission, .joining, .live, .leaving:
             return []
         }
+    }
+
+    private mutating func rejoin(_ id: UUID) -> [Command] {
+        guard let startedParty else {
+            return []
+        }
+        return ask(id, for: .rejoin(startedParty))
     }
 
     private mutating func permission(_ id: UUID, granted: Bool) -> [Command] {
@@ -146,24 +205,32 @@ public struct PartyVoiceMachine: Equatable, Sendable {
             return []
         }
         guard granted else {
-            phase = .ended(.microphoneDenied)
+            phase = .ended(.microphoneDenied, party: party)
             return []
         }
-        phase = .joining(id, partyID: party, PartyVoiceStatus(stage: .joining))
-        return [.start(id, partyID: party)]
+        phase = .joining(id, party: party, PartyVoiceStatus(stage: .joining))
+        switch party {
+        case .existing(let partyID), .rejoin(let partyID):
+            return [.start(id, partyID: partyID)]
+        case .new:
+            return [.startParty(id)]
+        }
     }
 
     private mutating func report(_ id: UUID, _ status: PartyVoiceStatus) -> [Command] {
-        guard phase.visit == id, phase.status != nil, let party = phase.partyID else {
+        guard phase.visit == id, phase.status != nil, let party = phase.party else {
             return []
+        }
+        if party == .new, !status.partyID.isEmpty {
+            startedParty = status.partyID
         }
         switch status.stage {
         case .joining, .connecting:
-            phase = .joining(id, partyID: party, status)
+            phase = .joining(id, party: party, status)
         case .live:
-            phase = .live(id, partyID: party, status)
+            phase = .live(id, party: party, status)
         case .leaving:
-            phase = .leaving(id, partyID: party)
+            phase = .leaving(id, party: party)
         case .left, .failed:
             break
         }
@@ -171,10 +238,13 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     }
 
     private mutating func ended(_ id: UUID, _ problem: PartyVoiceProblem?) -> [Command] {
-        guard phase.visit == id else {
+        guard phase.visit == id, let party = phase.party else {
             return []
         }
-        phase = .ended(problem)
+        if case .rejoin = party, problem == .joinRefused {
+            startedParty = nil
+        }
+        phase = .ended(problem, party: party)
         return []
     }
 
@@ -184,7 +254,7 @@ public struct PartyVoiceMachine: Equatable, Sendable {
             phase = .off
             return []
         case .joining(let id, let party, _), .live(let id, let party, _):
-            phase = .leaving(id, partyID: party)
+            phase = .leaving(id, party: party)
             return [.stop(id)]
         case .off, .leaving, .ended:
             return []

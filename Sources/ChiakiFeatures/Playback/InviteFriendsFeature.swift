@@ -3,16 +3,26 @@ import ChiakiModels
 import ComposableArchitecture
 import Foundation
 
-/// Invites friends to the game session the player streams in the cloud, from the stream menu's Invitations panel.
+/// Invites friends to the game session the player streams in the cloud, from the stream menu's Invitations panel,
+/// or to the party whose voice chat the player is in, from the Notifications panel.
 ///
-/// It finds the player's session for the streamed game and lists the player's friends; the player picks friends
-/// and sends the invitations, or asks for a share link when anyone may join the session. While the player plays in
+/// For a game it finds the player's session for the streamed game; for a party the party is known. It lists the
+/// player's friends; the player picks friends and sends the invitations, or asks for a share link when anyone may
+/// join the game session. While the player plays in
 /// no session yet, it looks again every few seconds until the game creates one. The session, the friends, a send
 /// and the link each move through their own small state machine, and every answer carries the operation that asked
 /// for it, so a late answer never replaces a newer one.
 @Reducer public struct InviteFriendsFeature {
     /// How long the picker waits before looking for the session again while the player plays in none.
     public static let lookAgainAfter = Duration.seconds(5)
+
+    /// What the picker invites friends to.
+    public enum Target: Equatable, Sendable {
+        /// The player's session of a streamed game, which the picker finds.
+        case game(titleID: String, platform: String)
+        /// The party with this session id, which the player is in.
+        case party(String)
+    }
 
     /// Where finding the player's session stands.
     public enum Session: Equatable, Sendable {
@@ -34,6 +44,14 @@ import Foundation
         case loaded([PSNFriend])
         /// The friends could not be listed.
         case failed(CloudInvitationFailure)
+
+        /// Whether the friends are still being listed.
+        public var isLoading: Bool {
+            if case .loading = self {
+                return true
+            }
+            return false
+        }
     }
 
     /// Where sending invitations stands.
@@ -62,13 +80,11 @@ import Foundation
 
     /// The picker's state.
     @ObservableState public struct State: Equatable {
-        /// The profile the stream plays for.
+        /// The profile the invitations are sent as.
         public var profile: ProfileID
-        /// The streamed game's title id, such as `PPSA01234_00`.
-        public var titleID: String
-        /// The platform the game runs on, such as `PS5`.
-        public var platform: String
-        /// Where finding the player's session stands.
+        /// What the picker invites friends to.
+        public var target: Target
+        /// Where finding the player's game session stands; unused for a party.
         public var session = Session.none
         /// Where the friends list stands.
         public var friends = Friends.loaded([])
@@ -87,8 +103,17 @@ import Foundation
         ///   - platform: The platform it runs on.
         public init(profile: ProfileID, titleID: String, platform: String) {
             self.profile = profile
-            self.titleID = titleID
-            self.platform = platform
+            target = .game(titleID: titleID, platform: platform)
+        }
+
+        /// Creates the picker for a party the player is in.
+        ///
+        /// - Parameters:
+        ///   - profile: The profile the invitations are sent as.
+        ///   - partyID: The party's session id.
+        public init(profile: ProfileID, partyID: String) {
+            self.profile = profile
+            target = .party(partyID)
         }
 
         /// The friends listed, or none while they load or after a failure.
@@ -107,9 +132,21 @@ import Foundation
             return session
         }
 
+        /// Where the invitations go: the party, or the game session once it is found.
+        public var invitationTarget: InvitationTarget? {
+            switch target {
+            case .game:
+                found.map {
+                    .game($0.id)
+                }
+            case .party(let id):
+                .party(id)
+            }
+        }
+
         /// Whether the picked friends can be invited now.
         public var canSend: Bool {
-            guard found != nil, !selected.isEmpty else {
+            guard invitationTarget != nil, !selected.isEmpty else {
                 return false
             }
             if case .sending = sending {
@@ -181,6 +218,9 @@ import Foundation
         Reduce { state, action in
             switch action {
             case .appeared:
+                guard case .game = state.target else {
+                    return listFriends(&state)
+                }
                 return .merge(findSession(&state), listFriends(&state))
             case let .sessionFound(operation, result):
                 guard case .finding(operation) = state.session else {
@@ -278,12 +318,13 @@ import Foundation
     }
 
     private func findSession(_ state: inout State) -> Effect<Action> {
+        guard case let .game(title, platform) = state.target else {
+            return .none
+        }
         let operation = uuid()
         state.session = .finding(operation)
         state.link = .idle
         let profile = state.profile
-        let title = state.titleID
-        let platform = state.platform
         return .run { [client] send in
             do throws(CloudInvitationFailure) {
                 let session = try await client.ownGameSession(profile, title, platform)
@@ -319,7 +360,7 @@ import Foundation
     }
 
     private func send(_ state: inout State) -> Effect<Action> {
-        guard state.canSend, let session = state.found else {
+        guard state.canSend, let target = state.invitationTarget else {
             return .none
         }
         let operation = uuid()
@@ -328,7 +369,7 @@ import Foundation
         let profile = state.profile
         return .run { [client] send in
             do throws(CloudInvitationFailure) {
-                try await client.inviteFriends(profile, .game(session.id), invitees)
+                try await client.inviteFriends(profile, target, invitees)
                 await send(.sent(operation, nil))
             } catch {
                 await send(.sent(operation, error))
