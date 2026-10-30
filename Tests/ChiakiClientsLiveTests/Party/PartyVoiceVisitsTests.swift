@@ -51,3 +51,25 @@ import Testing
     } == 1)
     #expect(told.isEmpty)
 }
+
+@Test func aNewVisitWaitsForTheOneStillLeaving() async {
+    let visits = PartyVoiceVisits()
+    let leaving = UUID()
+    _ = visits.open(leaving) { _, _ in
+    }
+    let settled = Task {
+        await visits.settle(within: .seconds(5))
+    }
+    try? await Task.sleep(for: .milliseconds(100))
+    visits.close(leaving)
+    #expect(await settled.value)
+    #expect(visits.running.isEmpty)
+}
+
+@Test func aVisitThatNeverEndsStopsTheWaitAtItsLimit() async {
+    let visits = PartyVoiceVisits()
+    _ = visits.open(UUID()) { _, _ in
+    }
+    #expect(await visits.settle(within: .milliseconds(100)) == false)
+    #expect(visits.running.count == 1)
+}

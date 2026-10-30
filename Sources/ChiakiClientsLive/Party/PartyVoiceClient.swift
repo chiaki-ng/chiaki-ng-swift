@@ -64,19 +64,18 @@ extension PartyVoiceClient {
                 for handle in visits.running {
                     bridge.leave(handle: handle)
                 }
-                let deadline = ContinuousClock.now.advanced(by: limit)
-                while !visits.running.isEmpty, ContinuousClock.now < deadline {
-                    try? await Task.sleep(for: .milliseconds(50))
-                }
-                return visits.running.isEmpty
+                return await visits.settle(within: limit)
             }
         )
     }
 }
 
-/// Runs one visit: finds the profile's account, reads the party voice settings, opens the audio and a handle,
-/// starts the visit through `open`, starts the microphone once the visit is live, and stops the audio when the
-/// visit ends.
+/// Runs one visit: finds the profile's account, reads the party voice settings, waits for an earlier visit that
+/// is still leaving, such as one of the account used before a switch, opens the audio and a handle, starts the
+/// visit through `open`, starts the microphone once the visit is live, and stops the audio when the visit ends.
+///
+/// Waiting keeps to one voice-processed audio engine at a time, since a second one beside it can fail to open
+/// the microphone or take it from the first.
 ///
 /// Cancelling the returned stream asks the visit to leave rather than cancelling it, so the handle stays in
 /// `visits` until the core visit has left its party, and quitting meanwhile still waits for it.
@@ -105,6 +104,7 @@ private func run(
                 return
             }
             let settings = await partyVoiceSettings()
+            _ = await visits.settle(within: PartyVoiceVisits.leaveWait)
             guard let audio = PartyVoiceAudio() else {
                 continuation.yield(.ended(.unavailable))
                 continuation.finish()
@@ -183,6 +183,10 @@ final class PartyVoiceVisits: @unchecked Sendable {
     private var handles: [UUID: UInt64] = [:]
     private var leaving: Set<UUID> = []
     private var muting: [UUID: Bool] = [:]
+
+    /// The longest a visit asked to leave takes to end: the core's wait for its party to confirm, with time to
+    /// stop its audio.
+    static let leaveWait = Duration.seconds(8)
 
     /// Gives a visit a new handle, unless it was asked to leave before it started, and passes on the microphone
     /// mute asked for before it had one.
@@ -264,6 +268,20 @@ final class PartyVoiceVisits: @unchecked Sendable {
             lock.unlock()
         }
         return Array(handles.values)
+    }
+
+    /// Waits until no visit runs.
+    ///
+    /// - Parameter limit: The longest to wait.
+    /// - Returns: Whether every visit ended in time.
+    func settle(within limit: Duration) async -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: limit)
+        while !running.isEmpty, ContinuousClock.now < deadline {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else {
+                break
+            }
+        }
+        return running.isEmpty
     }
 
     /// Forgets a finished visit.
