@@ -123,7 +123,7 @@ private func invitation() -> CloudGameInvitation {
     return store
 }
 
-@MainActor @Test func aHomeGameJoinStartsRemotePlaySendsTheJoinOnceItPlaysAndKeepsTheVoiceChatLive(
+@MainActor @Test func aHomeGameJoinStartsRemotePlaySendsTheJoinOnceItPlaysAndLeavesTheToastToThePS5(
 ) async throws {
     let calls = HomeJoinCalls()
     let store = homeStore(calls)
@@ -142,13 +142,27 @@ private func invitation() -> CloudGameInvitation {
     await store.receive(\.library.alerts.homeJoinFinished)
     #expect(calls.games.value == [session])
     #expect(store.state.library.alerts.homeJoin.phase == .joined(.game(session, on: denID)))
-    await store.receive(.stream(.toasts(.received(CloudSystemNotice(
-        kind: .consoleJoined,
-        title: "Den joined the game"
-    )))))
+    #expect(store.state.stream.toasts.shown == nil)
     #expect(store.state.library.alerts.voice.phase == liveVoice)
     #expect(calls.voiceLeft.value.isEmpty)
     await store.send(.view(.leaveStream))
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func aFailedHomeJoinIsToastedDuringTheStream() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    store.dependencies.streamSession.joinParty = { _, _, _ throws(CloudInvitationFailure) in
+        throw .sessionEnded
+    }
+    await store.send(.library(.alerts(.joinParty("p-2", denID))))
+    await store.receive(.stream(.startConsole(account: accountID, console: den, route: .local)))
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    await store.receive(\.stream.toasts.received)
+    #expect(store.state.stream.toasts.shown?.notice.kind == .invitationJoinFailed)
     #expect(store.state.library.alerts.voice.phase == liveVoice)
     await store.skipInFlightEffects(strict: false)
 }

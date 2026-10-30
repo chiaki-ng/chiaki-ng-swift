@@ -33,6 +33,9 @@ struct RootNavigationReducer: Reducer {
                 guard state.stream.session.isStreaming else {
                     return .send(.library(.toasts(.received(notice))))
                 }
+                guard state.stream.kind != .console || notice.kind == .invitationJoinFailed else {
+                    return .none
+                }
                 return .send(.stream(.toasts(.received(notice))))
             default:
                 return .none
