@@ -7,6 +7,11 @@ import Foundation
 /// One engine carries both directions, so voice processing hears the party's audio it must cancel from the
 /// microphone. The engine starts in ``start(send:)`` and stops in ``stop()``; ``play(_:)`` may be called from
 /// any thread.
+///
+/// Voice processing delivers its result on the first channel of a discrete multi-channel layout, which a
+/// converter cannot mix down to mono, so that channel is taken as it is and only resampled. The party's audio is
+/// pulled from a buffer by a source node rather than played with a player node, because a player node raises an
+/// exception when the engine stops under it, as it can just after voice processing reconfigures the device.
 final class PartyVoiceAudio: @unchecked Sendable {
     private static let blockSamples = 960
     private static let sampleRate = 48000.0
@@ -77,8 +82,6 @@ final class PartyVoiceAudio: @unchecked Sendable {
             )
         }
         let inputFormat = input.outputFormat(forBus: 0)
-        // Voice processing delivers its result on the first channel of a discrete multi-channel layout, which
-        // a converter cannot mix down to mono, so the first channel is taken as it is and only resampled.
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0,
               let monoInput = AVAudioFormat(
                   commonFormat: .pcmFormatFloat32,
@@ -98,9 +101,6 @@ final class PartyVoiceAudio: @unchecked Sendable {
         self.sink = sink
         engine.attach(sink)
         engine.connect(input, to: sink, format: inputFormat)
-        // The party's audio is pulled from a buffer rather than played with a player node: a player node raises
-        // an exception when the engine stops under it, as it can just after voice processing reconfigures the
-        // device.
         let source = AVAudioSourceNode(format: voiceFormat) { [weak self] _, _, frames, list in
             self?.render(list, frames: frames)
             return noErr
