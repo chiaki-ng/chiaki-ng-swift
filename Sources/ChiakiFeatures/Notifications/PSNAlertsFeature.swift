@@ -736,15 +736,15 @@ public enum AlertsPanel: Equatable, Sendable {
         state.gate = PSNAlertGate()
         state.listing = .idle
         state.clearing = .idle
-        _ = state.homeJoin.handle(.reset)
+        let homeJoinReset = homeJoin(.reset, state: &state)
         state.destination = nil
         state.dropped = []
         state.foldedNotificationIDs = []
         state.clearingDropped = []
         let forgotten = forgetHeldMessages(&state)
         let waits: Effect<Action> = voiceStops
-            ? .merge(forgotten, .cancel(id: CancelID.voice))
-            : forgotten
+            ? .merge(forgotten, homeJoinReset, .cancel(id: CancelID.voice))
+            : .merge(forgotten, homeJoinReset)
         guard let profile else {
             guard state.watch != .off else {
                 return waits
@@ -995,23 +995,24 @@ public enum AlertsPanel: Equatable, Sendable {
     }
 
     private func homeJoin(_ event: HomeJoinMachine.Event, state: inout State) -> Effect<Action> {
+        let profile = state.watch.profile
         let before = state.homeJoin.phase
         let commands = state.homeJoin.handle(event)
-        let dropped: Effect<Action> = before.isPending && state.homeJoin.phase == .idle && commands.isEmpty
-            ? note("Alerts: the home PS5 join was dropped because its stream did not play")
+        let dropped: Effect<Action> = before.isPending && state.homeJoin.phase == .idle
+            ? note("Alerts: the home PS5 join was dropped before it was sent or answered")
             : .none
-        guard let profile = state.watch.profile else {
-            return dropped
-        }
         return .merge([dropped] + commands.map { command in
             switch command {
             case let .startStream(operation, console):
-                Effect.merge(
+                return Effect.merge(
                     note("Alerts: starting Remote Play to a home PS5 to join"),
                     .send(.delegate(.startStreamToJoin(console, operation: operation)))
                 )
             case let .send(operation, target):
-                Effect.merge(
+                guard let profile else {
+                    return Effect.send(.homeJoinFinished(operation, .signedOut))
+                }
+                return Effect.merge(
                     note(target.kind == .game
                         ? "Alerts: asking a home PS5 to join a game"
                         : "Alerts: asking a home PS5 to join a party"),
@@ -1031,9 +1032,9 @@ public enum AlertsPanel: Equatable, Sendable {
                     .cancellable(id: CancelID.homeJoin, cancelInFlight: true)
                 )
             case .cancel:
-                Effect.cancel(id: CancelID.homeJoin)
+                return Effect.cancel(id: CancelID.homeJoin)
             case let .report(target, failure):
-                Effect.merge(
+                return Effect.merge(
                     note(failure.map { "Alerts: the home PS5 join failed: \($0)" }
                         ?? (target.kind == .game
                             ? "Alerts: a home PS5 joined the game"
@@ -1069,7 +1070,7 @@ public enum AlertsPanel: Equatable, Sendable {
             game: game,
             consoles: consoles
         )
-        return CloudSystemNotice(kind: .invitationJoinFailed, title: line ?? "")
+        return CloudSystemNotice(kind: .invitationJoinFailed, detail: line ?? "")
     }
 
     /// The entry a listed invitation becomes: a game invitation, or a party keyed as its pushes are.

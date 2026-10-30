@@ -238,6 +238,8 @@ extension StreamView {
         if store.status == .playing {
             if store.kind == .cloud {
                 cloudNotices
+            } else if store.kind == .console {
+                CloudToastLayer(toasts: store.scope(state: \.toasts, action: \.toasts))
             }
             StreamMenuOverlay(
                 store: store.scope(state: \.menu, action: \.menu),

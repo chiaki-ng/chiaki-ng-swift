@@ -226,13 +226,19 @@ import Testing
     #expect(store.state.focusRequest == .stop(.notifications))
     await store.receive(.requested(.startConsoleToJoin(den, .local, join: join)))
     await store.receive(.delegate(.requested(.startConsoleToJoin(den, .local, join: join))))
-    await store.send(.alerts(.delegate(.startStreamToJoin(HardwareID(hex: "ba9876543210")!, operation: join))))
+    await store.send(.alerts(.delegate(.startStreamToJoin(
+        HardwareID(hex: "ba9876543210")!,
+        operation: join
+    ))))
     await store.receive(.alerts(.homeJoinStreamRefused(join)))
     await store.send(.alerts(.delegate(.homeJoinEnded(.party("p-1", on: denID), nil))))
-    await store.receive(.delegate(.showAlert(CloudSystemNotice(kind: .consoleJoined, title: "Den joined the party"))))
+    await store.receive(.delegate(.showAlert(CloudSystemNotice(
+        kind: .consoleJoined,
+        title: "Den joined the party"
+    ))))
     await store.send(.alerts(.delegate(.homeJoinEnded(.game("g-1", on: denID), .timedOut))))
     await store.receive(.delegate(.showAlert(CloudSystemNotice(
         kind: .invitationJoinFailed,
-        title: "Den didn't answer in time. Try again."
+        detail: "Den didn't answer in time. Try again."
     ))))
 }
