@@ -36,7 +36,7 @@ public struct PartyVoiceClient: Sendable {
     public var setMemberMuted: @Sendable (_ visit: UUID, _ member: String, _ muted: Bool) -> Void
 
     /// Asks every running visit to leave its party and waits until they have ended, for at most `limit`; used when
-    /// the app quits. Answers whether every visit ended in time.
+    /// the app quits, so a visit that has not started yet never joins. Answers whether every visit ended in time.
     public var leaveAll: @Sendable (_ limit: Duration) async -> Bool
 
     /// Creates a client from its operations.

@@ -61,7 +61,7 @@ extension PartyVoiceClient {
                 }
             },
             leaveAll: { limit in
-                for handle in visits.running {
+                for handle in visits.quit() {
                     bridge.leave(handle: handle)
                 }
                 return await visits.settle(within: limit)
@@ -183,26 +183,27 @@ final class PartyVoiceVisits: @unchecked Sendable {
     private var handles: [UUID: UInt64] = [:]
     private var leaving: Set<UUID> = []
     private var muting: [UUID: Bool] = [:]
+    private var quitting = false
 
     /// The longest a visit asked to leave takes to end: the core's wait for its party to confirm, with time to
     /// stop its audio.
     static let leaveWait = Duration.seconds(8)
 
-    /// Gives a visit a new handle, unless it was asked to leave before it started, and passes on the microphone
-    /// mute asked for before it had one.
+    /// Gives a visit a new handle, unless it was asked to leave before it started or the app is quitting, and
+    /// passes on the microphone mute asked for before it had one.
     ///
     /// - Parameters:
     ///   - visit: The app's visit id.
     ///   - mute: Tells the core of a mute asked for before the handle existed; called with the lock held, so a
     ///     later ``setMuted(_:_:apply:)`` comes after it.
-    /// - Returns: The handle, or `nil` when the visit already left.
+    /// - Returns: The handle, or `nil` when the visit already left or the app is quitting.
     func open(_ visit: UUID, mute: (UInt64, Bool) -> Void) -> UInt64? {
         lock.lock()
         defer {
             lock.unlock()
         }
         let muted = muting.removeValue(forKey: visit)
-        guard leaving.remove(visit) == nil else {
+        guard leaving.remove(visit) == nil, !quitting else {
             return nil
         }
         next &+= 1
@@ -259,6 +260,18 @@ final class PartyVoiceVisits: @unchecked Sendable {
             lock.unlock()
         }
         return handles[visit]
+    }
+
+    /// Stops any visit from opening from now on, so one still waiting to start when the app quits never joins.
+    ///
+    /// - Returns: The handles of the visits that are running now, to ask to leave.
+    func quit() -> [UInt64] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        quitting = true
+        return Array(handles.values)
     }
 
     /// The handles of the visits that are running now.

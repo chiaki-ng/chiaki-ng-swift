@@ -73,3 +73,13 @@ import Testing
     #expect(await visits.settle(within: .milliseconds(100)) == false)
     #expect(visits.running.count == 1)
 }
+
+@Test func aVisitStillWaitingToStartWhenTheAppQuitsNeverOpens() {
+    let visits = PartyVoiceVisits()
+    #expect(visits.open(UUID()) { _, _ in
+    } == 1)
+    #expect(visits.quit() == [1])
+    #expect(visits.open(UUID()) { _, _ in
+    } == nil)
+    #expect(visits.running == [1])
+}
