@@ -68,6 +68,7 @@ public struct LogRedactor: Sendable {
         text = Self.jwt.replace(in: text) { _, _ in Self.tokenPlaceholder }
         text = Self.mac.replace(in: text) { match, _ in tag("mac", match.lowercased()) }
         text = Self.uuid.replace(in: text) { match, _ in tag("uuid", match.lowercased()) }
+        text = Self.ipv6WithIPv4.replace(in: text) { match, groups in redactIPv6WithIPv4(match, groups[1]) }
         text = Self.ipv4.replace(in: text) { match, _ in redactIPv4(match) }
         text = Self.ipv6.replace(in: text) { match, _ in redactIPv6(match) }
         text = Self.consoleName.replace(in: text) { _, groups in
@@ -99,6 +100,7 @@ public struct LogRedactor: Sendable {
             jwt,
             mac,
             uuid,
+            ipv6WithIPv4,
             ipv4,
             ipv6,
             consoleName,
@@ -130,6 +132,22 @@ public struct LogRedactor: Sendable {
                 : "ip",
             address
         )
+    }
+
+    /// Tags an IPv6 address written with a dotted IPv4 tail as one address.
+    ///
+    /// An IPv4-mapped address (`::ffff:a.b.c.d`) gets the same tag as its IPv4 address, so one host reads the same
+    /// either way; any other form is tagged whole as IPv6.
+    ///
+    /// - Parameters:
+    ///   - address: The whole address.
+    ///   - tail: Its dotted IPv4 tail.
+    /// - Returns: The tag, or `nil` to leave a mapped loopback or unspecified address as it is.
+    private func redactIPv6WithIPv4(_ address: String, _ tail: String) -> String? {
+        if address.lowercased() == "::ffff:" + tail {
+            return redactIPv4(tail)
+        }
+        return tag("ip6", address.lowercased())
     }
 
     private func redactIPv6(_ address: String) -> String? {
@@ -193,9 +211,18 @@ public struct LogRedactor: Sendable {
     private static let uuid = Pattern(
         #"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b"#
     )
-    private static let ipv4 = Pattern(#"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9.])"#)
+    /// An IPv6 address ending in a dotted IPv4 address, such as `::ffff:203.0.113.9`; the tail is group 1.
+    private static let ipv6WithIPv4 = Pattern(
+        #"(?<![0-9A-Za-z:.])(?:[0-9A-Fa-f]{0,4}:){2,6}((?:\d{1,3}\.){3}\d{1,3})(?![0-9A-Za-z:]|\.[0-9A-Za-z])"#
+    )
+    /// A dotted IPv4 address. A full stop may follow it, as at the end of a sentence, but not another number.
+    private static let ipv4 = Pattern(#"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9]|\.[0-9])"#)
+    /// An IPv6 address, bare or in brackets. A full stop may follow it, as at the end of a sentence, but not more
+    /// address.
     private static let ipv6 =
-        Pattern(#"(?<![0-9A-Za-z:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:.])"#)
+        Pattern(
+            #"(?<![0-9A-Za-z:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:]|\.[0-9A-Za-z])"#
+        )
     private static let consoleName = Pattern(#""([^"]{1,64})" MAC\b"#)
     private static let decimalID = Pattern(#"(?<![0-9A-Za-z.#])\d{16,20}(?![0-9A-Za-z.])"#)
     private static let hexRun = Pattern(#"(?<![0-9A-Za-z#])(?:0x)?[0-9A-Fa-f]{12,}(?![0-9A-Za-z])"#)

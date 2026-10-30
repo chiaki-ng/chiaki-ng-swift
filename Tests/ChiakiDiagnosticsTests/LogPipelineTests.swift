@@ -354,3 +354,25 @@ import ChiakiModels
     }
     #expect(!saved.withLock { $0 })
 }
+
+@Test func sinkRedactsTheAddressesInCorePartyLines() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let sink = FileLogSink(
+        settings: .init(directory: folder.path),
+        redactor: LogRedactor(salt: Data(repeating: 2, count: 16))
+    )
+    await sink.record(.coreDiagnostic(
+        severity: 2,
+        message: "[PARTY] member ...05737 offered a=candidate:1 1 udp 2122260223 198.51.100.7 61000 typ srflx "
+            + "raddr 192.168.1.5 rport 54321 via [2001:db8::1]:3478"
+    ))
+    let text = try String(contentsOf: folder.appendingPathComponent("chiaki.log"), encoding: .utf8)
+    #expect(!text.contains("198.51.100.7"))
+    #expect(!text.contains("192.168.1.5"))
+    #expect(!text.contains("2001:db8::1"))
+    #expect(text.contains("] 61000 typ srflx raddr [lan-ip#"))
+    #expect(text.contains("]]:3478"))
+}

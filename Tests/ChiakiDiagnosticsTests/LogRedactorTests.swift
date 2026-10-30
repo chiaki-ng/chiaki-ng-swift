@@ -66,3 +66,73 @@ private let redactor = LogRedactor(salt: Data(repeating: 7, count: 16))
 @Test func redactorTagsAreTheFirstFourSaltedHashBytesInLowercaseHex() {
     #expect(redactor.tag("ip", "192.168.20.111") == "[ip#a5faf4ce]")
 }
+
+@Test func redactorTagsTheAddressesInSessionDescriptionsAndKeepsPortsAndCandidateTypes() {
+    let sdp = #"{"sdp": "v=0\r\no=- 4611 2 IN IP4 127.0.0.1\r\nc=IN IP4 203.0.113.9\r\n"#
+        + #"a=candidate:1 1 udp 2122260223 192.168.1.5 54321 typ host\r\n"#
+        + #"a=candidate:2 1 UDP 1686052607 198.51.100.7 61000 typ srflx raddr 192.168.1.5 rport 54321\r\n"#
+        + #"a=candidate:3 1 udp 41885439 2001:db8:5::17 3478 typ relay raddr 2001:db8:9:1::2 rport 61001\r\n"#
+        + #"c=IN IP6 2001:DB8::AB\r\na=fingerprint:sha-256 AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:"#
+        + #"AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89\r\na=mid:0\r\na=sctp-port:5000\r\n"}"#
+    let redacted = redactor.redact(sdp)
+    for address in [
+        "203.0.113.9",
+        "192.168.1.5",
+        "198.51.100.7",
+        "2001:db8:5::17",
+        "2001:db8:9:1::2",
+        "DB8::AB"
+    ] {
+        #expect(!redacted.contains(address))
+    }
+    #expect(redacted.contains("c=IN IP4 [ip#"))
+    #expect(redacted.contains("c=IN IP6 [ip6#"))
+    #expect(redacted.contains("] 54321 typ host"))
+    #expect(redacted.contains("] 61000 typ srflx raddr [lan-ip#"))
+    #expect(redacted.contains("] rport 54321"))
+    #expect(redacted.contains("] 3478 typ relay raddr [ip6#"))
+    #expect(redacted.contains("] rport 61001"))
+    #expect(redacted.contains("IN IP4 127.0.0.1"))
+    #expect(redacted.contains("a=fingerprint:sha-256 AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD"))
+    #expect(redacted.contains("a=mid:0\\r\\na=sctp-port:5000"))
+    #expect(redactor.redact(redacted) == redacted)
+}
+
+@Test func redactorTagsBracketedMappedAndSentenceEndAddresses() {
+    let mapped = redactor.redact("peer ::ffff:203.0.113.9 and ::FFFF:192.168.1.5")
+    #expect(mapped == "peer \(redactor.redact("203.0.113.9")) and \(redactor.redact("192.168.1.5"))")
+    #expect(redactor.redact("nat64 64:ff9b::198.51.100.7").hasPrefix("nat64 [ip6#"))
+    #expect(!redactor.redact("nat64 64:ff9b::198.51.100.7").contains("198.51"))
+    #expect(redactor.redact("::ffff:127.0.0.1") == "::ffff:127.0.0.1")
+    let bracketed = redactor.redact("selected [2001:db8::1]:5000 <-> 198.51.100.7:61000")
+    #expect(bracketed.hasPrefix("selected [[ip6#"))
+    #expect(bracketed.contains("]]:5000 <-> [ip#"))
+    #expect(bracketed.hasSuffix("]:61000"))
+    #expect(!redactor.redact("connected to 203.0.113.9.").contains("203.0.113.9"))
+    #expect(redactor.redact("connected to 203.0.113.9.").hasSuffix("]."))
+    #expect(!redactor.redact("via fe80::1c2b:3d4e:5f60:7a8b.").contains("fe80"))
+    #expect(!redactor.redact("turn:203.0.113.9:3478?transport=udp").contains("203.0.113.9"))
+    #expect(!redactor.redact("zone fe80::1%en0").contains("fe80::1"))
+}
+
+@Test func redactorLeavesVersionsTimesAndHexIdsThatAreNotAddresses() {
+    let line = "2026-10-30T04:50:11.120047+00:00 version 1.2.3 build v10.2.3-rc1 partyVersion 4.0.1 "
+        + "at 12:34:56 or 12:34:56.789, 23:59:59. release 13.60.0 seq 00:00:01 "
+        + "frame 0x0070 ack 0x2470 type 0070 counter 4c47 offset 280 length 288 prefix 01 00 1c 01 81 1c "
+        + "std::move Foo::bar a=mid:0 a=msid:0 0 ratio 1.5.2 rtt 0.25 ms"
+    #expect(redactor.redact(line) == line)
+    #expect(redactor.redact("v 1.2.3.4.5") == "v 1.2.3.4.5")
+}
+
+@Test func redactorMasksAPartyVoiceLogLine() {
+    let party = "[PARTY] direct link to member ...05737 connected via 198.51.100.7:61000"
+    let http = #"[HTTP] party.bridge.answer client_error HTTP 400 attempts=1 120ms "#
+        + #"body="{\"sdp\":\"c=IN IP4 203.0.113.9\\r\\na=candidate:1 1 udp 2122260223 10.0.0.8 50000 typ host\"}""#
+    let redactedParty = redactor.redact(party)
+    let redactedHTTP = redactor.redact(http)
+    #expect(redactedParty.hasPrefix("[PARTY] direct link to member ...05737 connected via [ip#"))
+    #expect(redactedParty.hasSuffix("]:61000"))
+    #expect(!redactedHTTP.contains("203.0.113.9"))
+    #expect(!redactedHTTP.contains("10.0.0.8"))
+    #expect(redactedHTTP.contains("] 50000 typ host"))
+}
