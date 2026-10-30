@@ -191,6 +191,7 @@ private let liveStatus = PartyVoiceStatus(stage: .live, members: [
     #expect(PSNAlertsPanel.voiceNote(.joining(visit, party: .rejoin("p"), PartyVoiceStatus(stage: .joining)))
         == "Rejoining your party")
     #expect(PSNAlertsPanel.problemNote(.microphoneDenied).hasSuffix("to use voice chat."))
+    #expect(PSNAlertsPanel.problemNote(.removed).contains("took you out of the party"))
     #expect(PSNAlertsPanel.memberState(liveStatus.members[1]) == "Talking")
     #expect(PSNAlertsPanel.memberState(liveStatus.members[0]) == "Connected")
 }

@@ -203,6 +203,8 @@ public struct PartyVoiceBridge: Sendable {
             .timeout
         case .party_ended:
             .partyEnded
+        case .removed:
+            .removed
         case .leave_incomplete:
             .leaveIncomplete
         }

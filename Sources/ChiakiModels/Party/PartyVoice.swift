@@ -56,6 +56,9 @@ public enum PartyVoiceProblem: Equatable, Sendable {
     /// The party ended.
     case partyEnded
 
+    /// PSN stopped listing the user in the party, and joining it again was refused.
+    case removed
+
     /// Leaving did not complete; PSN may list the user in the party for a while.
     case leaveIncomplete
 }

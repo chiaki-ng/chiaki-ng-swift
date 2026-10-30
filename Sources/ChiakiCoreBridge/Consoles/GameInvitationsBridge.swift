@@ -21,9 +21,10 @@ public struct GameInvitationsBridge: Sendable {
 
     /// The game and party invitations and messages that arrive for an account while the stream is read.
     ///
-    /// The core holds the account's PSN push channel open on a dispatch queue until the stream is cancelled, so
-    /// PSN is asked nothing on a timer. The stream finishes when the watch ends, including when the channel cannot
-    /// be opened.
+    /// The core listens on the account's PSN push channel on a dispatch queue until the stream is cancelled, so
+    /// PSN is asked nothing on a timer. The account has one channel, shared with any party voice chat, so starting or
+    /// cancelling the stream during a voice chat opens or closes no connection. The stream finishes when the watch
+    /// ends, including when the channel cannot be opened.
     ///
     /// - Parameter account: The account.
     /// - Returns: Each alert as it arrives.

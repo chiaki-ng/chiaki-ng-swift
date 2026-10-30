@@ -832,6 +832,8 @@ struct PSNAlertsPanel: View {
             "The voice chat didn't answer in time. Try again."
         case .partyEnded:
             "The party ended."
+        case .removed:
+            "PlayStation Network took you out of the party and didn't let you back in."
         case .leaveIncomplete:
             "You left the voice chat, but PlayStation Network may show you in the party for a while."
         }
