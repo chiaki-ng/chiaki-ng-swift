@@ -216,8 +216,11 @@ extension MenuFocusTests {
         let leave = harness.window.firstResponder
         #expect(leave !== bottom)
         await harness.send(.up)
+        let hideAddress = harness.window.firstResponder
+        #expect(hideAddress !== leave)
+        await harness.send(.up)
         let slider = harness.window.firstResponder
-        #expect(slider !== leave)
+        #expect(slider !== hideAddress)
         await harness.send(.confirm)
         await harness.send(.right)
         await harness.pause(100)
@@ -234,6 +237,6 @@ extension MenuFocusTests {
         await harness.send(.down)
         #expect(harness.window.firstResponder === slider)
         await harness.send(.down)
-        #expect(harness.window.firstResponder !== slider)
+        #expect(harness.window.firstResponder === hideAddress)
     }
 }

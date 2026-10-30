@@ -94,6 +94,7 @@ struct SettingsPage: View {
                 InternetConnectionSettingsView(
                     store: store.scope(state: \.internetConnection, action: \.internetConnection)
                 )
+                PartyVoiceSettingsView(store: store.scope(state: \.partyVoice, action: \.partyVoice))
             } else {
                 Text(CloudBuild.included
                     ? LocalizedStringResource.settingsPanelSignInNote

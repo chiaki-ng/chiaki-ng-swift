@@ -27,16 +27,19 @@ public struct PartyVoiceBridge: Sendable {
     /// - Parameters:
     ///   - account: The signed-in account.
     ///   - partyID: The party's session id.
+    ///   - bridgeOnly: Whether to connect through PlayStation Network's voice server only, never directly to other
+    ///     members, so they never learn this device's IP address.
     ///   - handle: The id later calls name the visit by.
     ///   - playback: Receives each 20 ms block of the party's mixed voices, on a core thread.
     /// - Returns: The visit's status changes, ending with `ChiakiModels/PartyVoiceEvent/ended(_:)`.
     public func visit(
         account: AccountID,
         partyID: String,
+        bridgeOnly: Bool = false,
         handle: UInt64,
         playback: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void
     ) -> AsyncStream<PartyVoiceEvent> {
-        run(.join(partyID), account: account, handle: handle, playback: playback)
+        run(.join(partyID), account: account, bridgeOnly: bridgeOnly, handle: handle, playback: playback)
     }
 
     /// Starts a new invite-only party with the account as its first member, and visits its voice chat.
@@ -45,15 +48,18 @@ public struct PartyVoiceBridge: Sendable {
     ///
     /// - Parameters:
     ///   - account: The signed-in account.
+    ///   - bridgeOnly: Whether to connect through PlayStation Network's voice server only, never directly to other
+    ///     members.
     ///   - handle: The id later calls name the visit by.
     ///   - playback: Receives each 20 ms block of the party's mixed voices, on a core thread.
     /// - Returns: The visit's status changes, ending with `ChiakiModels/PartyVoiceEvent/ended(_:)`.
     public func startParty(
         account: AccountID,
+        bridgeOnly: Bool = false,
         handle: UInt64,
         playback: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void
     ) -> AsyncStream<PartyVoiceEvent> {
-        run(.start, account: account, handle: handle, playback: playback)
+        run(.start, account: account, bridgeOnly: bridgeOnly, handle: handle, playback: playback)
     }
 
     /// Runs a visit on a core thread for as long as its stream is read.
@@ -61,12 +67,14 @@ public struct PartyVoiceBridge: Sendable {
     /// - Parameters:
     ///   - entry: How the visit becomes a member of its party.
     ///   - account: The signed-in account.
+    ///   - bridgeOnly: Whether to connect through the voice server only.
     ///   - handle: The id later calls name the visit by.
     ///   - playback: Receives the party's mixed voices.
     /// - Returns: The visit's status changes.
     private func run(
         _ entry: Entry,
         account: AccountID,
+        bridgeOnly: Bool,
         handle: UInt64,
         playback: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void
     ) -> AsyncStream<PartyVoiceEvent> {
@@ -82,6 +90,7 @@ public struct PartyVoiceBridge: Sendable {
                                 request,
                                 UsersBridge.vector(account),
                                 std.string(partyID),
+                                bridgeOnly,
                                 handle,
                                 relayStatus,
                                 relayPlayback,
@@ -91,6 +100,7 @@ public struct PartyVoiceBridge: Sendable {
                             return chiaki_bridge.PartyVoiceBridge.start_party(
                                 request,
                                 UsersBridge.vector(account),
+                                bridgeOnly,
                                 handle,
                                 relayStatus,
                                 relayPlayback,
@@ -124,6 +134,16 @@ public struct PartyVoiceBridge: Sendable {
         chiaki_bridge.PartyVoiceBridge.set_microphone_muted(handle, muted)
     }
 
+    /// Mutes or unmutes one member of a running visit for the user only.
+    ///
+    /// - Parameters:
+    ///   - handle: The visit's handle.
+    ///   - member: The member's account id in decimal.
+    ///   - muted: Whether to mute them.
+    public func setMemberMuted(handle: UInt64, member: String, muted: Bool) {
+        chiaki_bridge.PartyVoiceBridge.set_member_muted(handle, std.string(member), muted)
+    }
+
     /// Hands a running visit one block of microphone audio.
     ///
     /// - Parameters:
@@ -152,7 +172,9 @@ public struct PartyVoiceBridge: Sendable {
                     isYou: member.you,
                     heard: member.heard,
                     talking: member.talking,
-                    muted: member.muted
+                    muted: member.muted,
+                    mutedByYou: member.muted_by_you,
+                    mutedYou: member.muted_you
                 )
             },
             microphoneMuted: facts.microphone_muted,

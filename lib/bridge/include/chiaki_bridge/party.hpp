@@ -18,6 +18,8 @@ struct VoiceMemberFacts {
   bool heard;
   bool talking;
   bool muted;
+  bool muted_by_you;
+  bool muted_you;
 };
 
 struct VoiceStatusFacts {
@@ -43,15 +45,19 @@ class PartyVoiceBridge {
  public:
   static auto available() -> bool;
   static auto run(const Request& request, const Bytes& account_id,
-                  const std::string& party_id, std::uint64_t handle,
-                  VoiceStatusArrived status, VoicePlaybackArrived playback,
-                  void* context) -> VoiceChatOutcome;
+                  const std::string& party_id, bool bridge_only,
+                  std::uint64_t handle, VoiceStatusArrived status,
+                  VoicePlaybackArrived playback, void* context)
+      -> VoiceChatOutcome;
   static auto start_party(const Request& request, const Bytes& account_id,
-                          std::uint64_t handle, VoiceStatusArrived status,
+                          bool bridge_only, std::uint64_t handle,
+                          VoiceStatusArrived status,
                           VoicePlaybackArrived playback, void* context)
       -> VoiceChatOutcome;
   static void leave(std::uint64_t handle);
   static void set_microphone_muted(std::uint64_t handle, bool muted);
+  static void set_member_muted(std::uint64_t handle,
+                               const std::string& account_id, bool muted);
   static auto send_microphone(std::uint64_t handle, const std::int16_t* samples,
                               std::size_t count) -> bool;
 };

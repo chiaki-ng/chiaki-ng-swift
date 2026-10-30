@@ -54,6 +54,9 @@ public struct SettingsFeature {
         /// Console power settings.
         public var consolePower = PersistedSettingFeature<ConsolePowerSettings>.State()
 
+        /// How party voice chat connects.
+        public var partyVoice = PersistedSettingFeature<PartyVoiceSettings>.State()
+
         /// Internet connection settings.
         public var internetConnection = PersistedSettingFeature<InternetConnectionSettings>.State()
 
@@ -147,6 +150,9 @@ public struct SettingsFeature {
         /// Console power settings.
         case consolePower(PersistedSettingFeature<ConsolePowerSettings>.Action)
 
+        /// How party voice chat connects.
+        case partyVoice(PersistedSettingFeature<PartyVoiceSettings>.Action)
+
         /// Internet connection settings.
         case internetConnection(PersistedSettingFeature<InternetConnectionSettings>.Action)
 
@@ -221,6 +227,9 @@ public struct SettingsFeature {
         Scope(state: \.consolePower, action: \.consolePower) {
             PersistedSettingFeature<ConsolePowerSettings>()
         }
+        Scope(state: \.partyVoice, action: \.partyVoice) {
+            PersistedSettingFeature<PartyVoiceSettings>()
+        }
         Scope(state: \.internetConnection, action: \.internetConnection) {
             PersistedSettingFeature<InternetConnectionSettings>()
         }
@@ -293,7 +302,8 @@ public struct SettingsFeature {
                 state.destination = nil
                 return .send(.caches(.clear(confirmation.clearing)))
             case .destination, .picture, .cloudPicture, .sound, .controls, .interface, .network, .cloudLaunch,
-                 .consolePower, .internetConnection, .natType, .playStationAccessibility, .logging,
+                 .consolePower, .partyVoice, .internetConnection, .natType, .playStationAccessibility,
+                 .logging,
                  .developer,
                  .entitlements,
                  .caches, .requests, .tokens, .about, .kakusan:

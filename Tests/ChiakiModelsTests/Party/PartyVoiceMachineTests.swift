@@ -138,3 +138,49 @@ private let live = PartyVoiceStatus(stage: .live, members: [
     #expect(machine.startedParty == nil)
     #expect(machine.handle(.startParty(second)) == [.requestPermission(second)])
 }
+
+@Test func voiceMutesAnotherMemberOnlyWhileLiveAndAQuickSecondPressFlipsBack() {
+    let host = PartyVoiceMember(id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false)
+    let withHost = PartyVoiceStatus(stage: .live, members: live.members + [host])
+    var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), withHost))
+    #expect(machine.handle(.toggleMemberMute("42")) == [.setMemberMuted(first, member: "42", true)])
+    #expect(machine.handle(.toggleMemberMute("42")) == [.setMemberMuted(first, member: "42", false)])
+    #expect(machine.handle(.toggleMemberMute("42")) == [.setMemberMuted(first, member: "42", true)])
+    let mutedHost = PartyVoiceMember(
+        id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false, mutedByYou: true
+    )
+    let reported = PartyVoiceStatus(stage: .live, members: live.members + [mutedHost])
+    #expect(machine.handle(.status(first, reported)).isEmpty)
+    #expect(machine.handle(.toggleMemberMute("42")) == [.setMemberMuted(first, member: "42", false)])
+    #expect(machine.handle(.toggleMemberMute("1")).isEmpty)
+    #expect(machine.handle(.toggleMemberMute("7")).isEmpty)
+
+    var joining = PartyVoiceMachine(phase: .joining(first, party: .existing("p-1"), withHost))
+    #expect(joining.handle(.toggleMemberMute("42")).isEmpty)
+    var off = PartyVoiceMachine()
+    #expect(off.handle(.toggleMemberMute("42")).isEmpty)
+}
+
+@Test func voiceMicrophoneTogglesFromTheLastAskOrTheReport() {
+    var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), live))
+    #expect(machine.handle(.toggleMute) == [.setMuted(first, true)])
+    #expect(machine.handle(.toggleMute) == [.setMuted(first, false)])
+    #expect(machine.handle(.toggleMute) == [.setMuted(first, true)])
+    let muted = PartyVoiceStatus(stage: .live, members: live.members, microphoneMuted: true)
+    #expect(machine.handle(.status(first, muted)).isEmpty)
+    #expect(machine.handle(.toggleMute) == [.setMuted(first, false)])
+    var off = PartyVoiceMachine()
+    #expect(off.handle(.toggleMute).isEmpty)
+}
+
+@Test func voiceMembersCarryWhoMutedWhom() {
+    let member = PartyVoiceMember(
+        id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false,
+        mutedByYou: true, mutedYou: true
+    )
+    #expect(member.mutedByYou)
+    #expect(member.mutedYou)
+    let plain = PartyVoiceMember(id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false)
+    #expect(!plain.mutedByYou)
+    #expect(!plain.mutedYou)
+}

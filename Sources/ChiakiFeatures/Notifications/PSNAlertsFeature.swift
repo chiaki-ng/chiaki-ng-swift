@@ -372,6 +372,13 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The person muted or unmuted the microphone in the party voice chat.
         case muteVoice(Bool)
 
+        /// The person pressed the voice chat's Mute or Unmute, flipping the microphone.
+        case toggleVoiceMute
+
+        /// The person pressed Mute or Unmute for one member of the party voice chat, by account id, flipping
+        /// whether they hear that member.
+        case toggleVoiceMember(String)
+
         /// The person dismissed the notice of an ended voice chat.
         case dismissVoice
 
@@ -592,6 +599,10 @@ public enum AlertsPanel: Equatable, Sendable {
                 return voice(.leave, state: &state)
             case .muteVoice(let muted):
                 return voice(.mute(muted), state: &state)
+            case .toggleVoiceMute:
+                return voice(.toggleMute, state: &state)
+            case .toggleVoiceMember(let member):
+                return voice(.toggleMemberMute(member), state: &state)
             case .dismissVoice:
                 return voice(.dismiss, state: &state)
             case let .voicePermission(visit, granted):
@@ -706,6 +717,10 @@ public enum AlertsPanel: Equatable, Sendable {
             case let .setMuted(visit, muted):
                 Effect.run { [partyVoice] _ in
                     partyVoice.setMuted(visit, muted)
+                }
+            case let .setMemberMuted(visit, member, muted):
+                Effect.run { [partyVoice] _ in
+                    partyVoice.setMemberMuted(visit, member, muted)
                 }
             }
         })

@@ -1,11 +1,14 @@
 import ChiakiClients
 import ChiakiCoreBridge
+import ChiakiDiagnostics
 import ChiakiModels
+import Dependencies
 import Foundation
 
 extension PartyVoiceClient {
     /// The client over the core and this device's audio, finding each profile's PSN account in the app's
-    /// accounts.
+    /// accounts. Each visit reads the saved `ChiakiModels/PartyVoiceSettings` as it starts, and keeps to
+    /// PlayStation Network's voice server when they hide the IP address or cannot be read.
     ///
     /// - Parameter accounts: The app's account service.
     /// - Returns: The live client.
@@ -20,15 +23,24 @@ extension PartyVoiceClient {
                 await PartyVoiceAudio.requestPermission()
             },
             start: { visit, profile, partyID in
-                run(visit, profile: profile, accounts: accounts, visits: visits) { account, handle, audio in
-                    bridge.visit(account: account, partyID: partyID, handle: handle) { samples in
+                run(visit, profile: profile, accounts: accounts, visits: visits) { account, settings, handle, audio in
+                    bridge.visit(
+                        account: account,
+                        partyID: partyID,
+                        bridgeOnly: settings.hidesIPAddress,
+                        handle: handle
+                    ) { samples in
                         audio.play(samples)
                     }
                 }
             },
             startParty: { visit, profile in
-                run(visit, profile: profile, accounts: accounts, visits: visits) { account, handle, audio in
-                    bridge.startParty(account: account, handle: handle) { samples in
+                run(visit, profile: profile, accounts: accounts, visits: visits) { account, settings, handle, audio in
+                    bridge.startParty(
+                        account: account,
+                        bridgeOnly: settings.hidesIPAddress,
+                        handle: handle
+                    ) { samples in
                         audio.play(samples)
                     }
                 }
@@ -41,6 +53,11 @@ extension PartyVoiceClient {
             setMuted: { visit, muted in
                 if let handle = visits.handle(of: visit) {
                     bridge.setMuted(handle: handle, muted: muted)
+                }
+            },
+            setMemberMuted: { visit, member, muted in
+                if let handle = visits.handle(of: visit) {
+                    bridge.setMemberMuted(handle: handle, member: member, muted: muted)
                 }
             },
             leaveAll: { limit in
@@ -57,22 +74,24 @@ extension PartyVoiceClient {
     }
 }
 
-/// Runs one visit: finds the profile's account, opens the audio and a handle, starts the visit through `open`,
-/// starts the microphone once the visit is live, and stops the audio when the visit ends.
+/// Runs one visit: finds the profile's account, reads the party voice settings, opens the audio and a handle,
+/// starts the visit through `open`, starts the microphone once the visit is live, and stops the audio when the
+/// visit ends.
 ///
 /// - Parameters:
 ///   - visit: The app's visit id.
 ///   - profile: The profile the visit runs as.
 ///   - accounts: The app's account service.
 ///   - visits: The running visits' handles.
-///   - open: Starts the core visit for the account, handle and audio.
+///   - open: Starts the core visit for the account, the settings, the handle and the audio.
 /// - Returns: The visit's events, ending with `ChiakiModels/PartyVoiceEvent/ended(_:)`.
 private func run(
     _ visit: UUID,
     profile: ProfileID,
     accounts: AccountService,
     visits: PartyVoiceVisits,
-    open: @escaping @Sendable (AccountID, UInt64, PartyVoiceAudio) -> AsyncStream<PartyVoiceEvent>
+    open: @escaping @Sendable (AccountID, PartyVoiceSettings, UInt64, PartyVoiceAudio)
+        -> AsyncStream<PartyVoiceEvent>
 ) -> AsyncStream<PartyVoiceEvent> {
     let bridge = PartyVoiceBridge()
     return AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation in
@@ -82,6 +101,7 @@ private func run(
                 continuation.finish()
                 return
             }
+            let settings = await partyVoiceSettings()
             guard let audio = PartyVoiceAudio() else {
                 continuation.yield(.ended(.unavailable))
                 continuation.finish()
@@ -92,7 +112,7 @@ private func run(
                 continuation.finish()
                 return
             }
-            let events = open(account, handle, audio)
+            let events = open(account, settings, handle, audio)
             var audioStarted = false
             var audioRetry: Task<Void, Never>?
             for await event in events {
@@ -124,6 +144,25 @@ private func run(
         continuation.onTermination = { _ in
             task.cancel()
         }
+    }
+}
+
+/// The saved party voice settings, or settings that hide the IP address when they cannot be read, so a storage
+/// failure never shows the address of someone who chose to hide it.
+///
+/// - Returns: The settings to start a visit with.
+private func partyVoiceSettings() async -> PartyVoiceSettings {
+    @Dependency(\.settings) var settings
+    do {
+        return try await settings.load(PartyVoiceSettings.self)
+    } catch {
+        @Dependency(\.logger) var logger
+        await logger.log(.diagnostic(
+            .app, .warning,
+            "Saved party voice settings could not be loaded (\(LogFormat.error(error))); the voice chat connects "
+                + "through the voice server only"
+        ))
+        return PartyVoiceSettings(hidesIPAddress: true)
     }
 }
 

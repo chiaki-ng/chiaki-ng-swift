@@ -117,6 +117,14 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         /// The user muted or unmuted the microphone.
         case mute(Bool)
 
+        /// The user pressed Mute or Unmute for the microphone: it flips the last state asked for, or the reported
+        /// one when nothing is pending, so a quick second press flips it back.
+        case toggleMute
+
+        /// The user pressed Mute or Unmute for one member, by account id, for themselves only; it flips like
+        /// ``toggleMute``.
+        case toggleMemberMute(String)
+
         /// The ended notice was seen; return to off.
         case dismiss
     }
@@ -137,6 +145,9 @@ public struct PartyVoiceMachine: Equatable, Sendable {
 
         /// Mute or unmute a visit's microphone.
         case setMuted(UUID, Bool)
+
+        /// Mute or unmute one member, by account id, in a visit for the user only.
+        case setMemberMuted(UUID, member: String, Bool)
     }
 
     /// The current phase.
@@ -145,6 +156,12 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     /// The session id of the party the user started last, offered to rejoin; `nil` before one was started or
     /// after a rejoin was refused.
     public private(set) var startedParty: String?
+
+    /// The microphone state last asked for and not yet reported by the running visit.
+    private var askedMicrophone: Bool?
+
+    /// Each member's mute last asked for and not yet reported by the running visit, by account id.
+    private var askedMembers: [String: Bool] = [:]
 
     /// Creates a machine.
     ///
@@ -178,6 +195,10 @@ public struct PartyVoiceMachine: Equatable, Sendable {
             leave()
         case .mute(let muted):
             mute(muted)
+        case .toggleMute:
+            toggleMute()
+        case .toggleMemberMute(let member):
+            toggleMemberMute(member)
         case .dismiss:
             dismiss()
         }
@@ -187,6 +208,8 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         switch phase {
         case .off, .ended:
             phase = .requestingPermission(id, party: party)
+            askedMicrophone = nil
+            askedMembers = [:]
             return [.requestPermission(id)]
         case .requestingPermission, .joining, .live, .leaving:
             return []
@@ -223,6 +246,12 @@ public struct PartyVoiceMachine: Equatable, Sendable {
         }
         if party == .new, !status.partyID.isEmpty {
             startedParty = status.partyID
+        }
+        if askedMicrophone == status.microphoneMuted {
+            askedMicrophone = nil
+        }
+        askedMembers = askedMembers.filter { member, muted in
+            status.members.contains { $0.id == member && $0.mutedByYou != muted }
         }
         switch status.stage {
         case .joining, .connecting:
@@ -264,10 +293,29 @@ public struct PartyVoiceMachine: Equatable, Sendable {
     private mutating func mute(_ muted: Bool) -> [Command] {
         switch phase {
         case .joining(let id, _, _), .live(let id, _, _):
+            askedMicrophone = muted
             return [.setMuted(id, muted)]
         case .off, .requestingPermission, .leaving, .ended:
             return []
         }
+    }
+
+    private mutating func toggleMute() -> [Command] {
+        guard let status = phase.status else {
+            return []
+        }
+        return mute(!(askedMicrophone ?? status.microphoneMuted))
+    }
+
+    private mutating func toggleMemberMute(_ member: String) -> [Command] {
+        guard case .live(let id, _, let status) = phase,
+              let listed = status.members.first(where: { $0.id == member && !$0.isYou })
+        else {
+            return []
+        }
+        let muted = !(askedMembers[member] ?? listed.mutedByYou)
+        askedMembers[member] = muted
+        return [.setMemberMuted(id, member: member, muted)]
     }
 
     private mutating func dismiss() -> [Command] {

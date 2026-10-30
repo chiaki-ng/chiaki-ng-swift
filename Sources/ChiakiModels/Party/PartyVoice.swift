@@ -83,6 +83,14 @@ public struct PartyVoiceMember: Equatable, Identifiable, Sendable {
     /// Whether the member muted their microphone.
     public let muted: Bool
 
+    /// Whether the user muted this member for themselves, so the member's audio is not played; always false for
+    /// the user.
+    public let mutedByYou: Bool
+
+    /// Whether this member said they muted the user, so the user's audio may not be played on their side; always
+    /// false for the user.
+    public let mutedYou: Bool
+
     /// Describes a member.
     ///
     /// - Parameters:
@@ -92,13 +100,26 @@ public struct PartyVoiceMember: Equatable, Identifiable, Sendable {
     ///   - heard: Whether their audio reaches the user.
     ///   - talking: Whether they are speaking.
     ///   - muted: Whether they muted their microphone.
-    public init(id: String, onlineID: String, isYou: Bool, heard: Bool, talking: Bool, muted: Bool) {
+    ///   - mutedByYou: Whether the user muted them.
+    ///   - mutedYou: Whether they muted the user.
+    public init(
+        id: String,
+        onlineID: String,
+        isYou: Bool,
+        heard: Bool,
+        talking: Bool,
+        muted: Bool,
+        mutedByYou: Bool = false,
+        mutedYou: Bool = false
+    ) {
         self.id = id
         self.onlineID = onlineID
         self.isYou = isYou
         self.heard = heard
         self.talking = talking
         self.muted = muted
+        self.mutedByYou = mutedByYou
+        self.mutedYou = mutedYou
     }
 }
 

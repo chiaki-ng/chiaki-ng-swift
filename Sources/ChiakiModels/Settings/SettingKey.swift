@@ -104,6 +104,9 @@ public enum SettingKeys {
     /// The interface settings.
     public static let interface = SettingKey(name: "interface.v1", defaultValue: InterfaceSettings())
 
+    /// How party voice chat connects.
+    public static let partyVoice = SettingKey(name: "party.voice.v1", defaultValue: PartyVoiceSettings())
+
     /// Which PSN alerts are shown, and whose are muted.
     public static let psnAlerts = SettingKey(name: "psn.alerts.v1", defaultValue: PSNAlertSettings())
 

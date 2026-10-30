@@ -11,7 +11,8 @@ import SwiftUI
 /// account about, with Reply on each message and Mute on each sender, a Join button for each of the account's PS5s
 /// under a party invitation or a joinable game invitation, a Play button once a PS5 joined a game, the switches for
 /// which kinds raise an alert, and the muted senders. A party invitation also offers to join its voice chat on this
-/// device; once joined, the entry lists the party's members with Mute, Leave and, once live, Invite in one row.
+/// device; once joined, the entry lists the party's members, each other member with a Mute or Unmute button once
+/// live and a note when they muted the person, then Mute, Leave and, once live, Invite in one row.
 /// Below the Messages row, Start a party starts a new party with its voice chat on this device, and Rejoin your
 /// party joins the last one started again; while in it, that section lists its members with the same controls.
 /// A Messages row opens the account's conversations, Reply opens a message's conversation, and Invite opens the
@@ -19,9 +20,9 @@ import SwiftUI
 ///
 /// Refresh and Clear all share the top row, Start a party and Rejoin your party share theirs, an entry's Reply and
 /// Mute share theirs, an invitation's Join buttons share theirs, and the voice chat's Mute, Leave and Invite share
-/// theirs; every other control, the Messages row included, is a row of its own. Up and Down move between
-/// rows, Left and Right along a row, Back closes the panel and focus starts on Refresh, or on the control that
-/// opened a conversation or the friend picker when the panel comes back from it.
+/// theirs; every other control, each member's Mute and the Messages row included, is a row of its own. Up and Down
+/// move between rows, Left and Right along a row, Back closes the panel and focus starts on Refresh, or on the
+/// control that opened a conversation or the friend picker when the panel comes back from it.
 struct PSNAlertsPanel: View {
     /// A focus stop of the panel.
     enum Focus: Hashable {
@@ -44,6 +45,9 @@ struct PSNAlertsPanel: View {
         case playInCloud(String)
         /// The Join voice chat button of the party entry with this id.
         case joinVoice(String)
+        /// The Mute or Unmute button of the voice chat member with this account id, which mutes them for the
+        /// person only.
+        case memberMute(String)
         /// The Mute or Unmute button of the party voice chat.
         case voiceMute
         /// The Leave button of the party voice chat.
@@ -83,6 +87,14 @@ struct PSNAlertsPanel: View {
 
     /// The scroll id of the voice chat's Mute and Leave row.
     static let voiceControlsID = "voice-controls"
+
+    /// The scroll id of a voice chat member's row.
+    ///
+    /// - Parameter member: The member's account id.
+    /// - Returns: The id.
+    static func memberRowID(_ member: String) -> String {
+        "voice-member-\(member)"
+    }
 
     var body: some View {
         Group {
@@ -199,6 +211,15 @@ struct PSNAlertsPanel: View {
             close()
         }
         .onChange(of: store.voice.phase) { old, new in
+            if new.visit != nil,
+               let next = Self.memberFocus(focused: focus, from: Self.controlRows(old), to: Self.controlRows(new)) {
+                focus = next
+                FocusRestore.settle(next) {
+                    focus
+                } write: { stop in
+                    focus = stop
+                }
+            }
             guard old.status == nil && new.status != nil || old.visit != nil && new.visit == nil else {
                 return
             }
@@ -264,13 +285,46 @@ struct PSNAlertsPanel: View {
             return nil
         }
         switch focused {
-        case .voiceMute, .voiceLeave, .voiceInvite, nil:
+        case .voiceMute, .voiceLeave, .voiceInvite, .memberMute, nil:
             return .refresh
         default:
             return handoff == nil
                 ? nil
                 : .refresh
         }
+    }
+
+    /// Where focus goes when the focused member's Mute leaves the voice chat's rows while the voice chat runs, as
+    /// when the member left or the voice chat dropped from live to connecting.
+    ///
+    /// Focus moves to the next member's Mute in the old order that is still shown, else the previous one, else the
+    /// voice chat's own Mute. A member moving within the list keeps focus.
+    ///
+    /// - Parameters:
+    ///   - focused: The focused stop.
+    ///   - old: The voice chat's rows before.
+    ///   - new: The voice chat's rows now.
+    /// - Returns: The stop to focus, or `nil` when focus stays or the voice chat's own Mute is gone too.
+    static func memberFocus(focused: Focus?, from old: [[Focus]], to new: [[Focus]]) -> Focus? {
+        guard let focused, case .memberMute = focused else {
+            return nil
+        }
+        let shown = Set(new.joined())
+        guard !shown.contains(focused), shown.contains(.voiceMute) else {
+            return nil
+        }
+        let members = old.joined().filter { stop in
+            if case .memberMute = stop {
+                return true
+            }
+            return false
+        }
+        guard let index = members.firstIndex(of: focused) else {
+            return .voiceMute
+        }
+        return members[(index + 1)...].first(where: shown.contains)
+            ?? members[..<index].last(where: shown.contains)
+            ?? .voiceMute
     }
 
     /// The panel's stops, row by row.
@@ -344,7 +398,8 @@ struct PSNAlertsPanel: View {
                 : [.rejoinParty])]
     }
 
-    /// The voice chat's control row: Mute and Leave while it joins, with Invite once it is live.
+    /// The voice chat's rows: Mute and Leave while it joins; once it is live, each other member's Mute in a row of
+    /// its own, in the members' order, then Mute, Leave and Invite.
     ///
     /// - Parameter phase: Where the voice chat is.
     /// - Returns: The rows.
@@ -352,8 +407,9 @@ struct PSNAlertsPanel: View {
         switch phase {
         case .joining:
             [[.voiceMute, .voiceLeave]]
-        case .live:
-            [[.voiceMute, .voiceLeave, .voiceInvite]]
+        case .live(_, _, let status):
+            status.members.filter { !$0.isYou }.map { [.memberMute($0.id)] }
+                + [[.voiceMute, .voiceLeave, .voiceInvite]]
         case .off, .requestingPermission, .leaving, .ended:
             []
         }
@@ -507,6 +563,10 @@ struct PSNAlertsPanel: View {
                         target = voiceIsOwn
                             ? nil
                             : Self.voiceControlsID
+                    case .memberMute(let member):
+                        target = voiceIsOwn
+                            ? nil
+                            : Self.memberRowID(member)
                     case .refresh:
                         target = store.items.first?.id
                     default:
@@ -697,11 +757,14 @@ struct PSNAlertsPanel: View {
             .foregroundStyle(.secondary)
         if let status = phase.status {
             ForEach(status.members) { member in
-                voiceMember(member)
+                voiceMember(member, mutable: PSNAlertsFeature.isLive(phase))
+                    .id(scrollID.map { _ in
+                        Self.memberRowID(member.id)
+                    })
             }
             HStack(spacing: 8) {
                 stopButton(.voiceMute) {
-                    store.send(.muteVoice(!status.microphoneMuted))
+                    store.send(.toggleVoiceMute)
                 } label: {
                     Label(
                         status.microphoneMuted
@@ -739,44 +802,104 @@ struct PSNAlertsPanel: View {
         }
     }
 
-    private func voiceMember(_ member: PartyVoiceMember) -> some View {
+    /// One member's row: their state, their name, a note when they muted the person and, for another member
+    /// while the voice chat is live, the button that mutes them for the person.
+    ///
+    /// - Parameters:
+    ///   - member: The member.
+    ///   - mutable: Whether another member's Mute button is shown.
+    /// - Returns: The row.
+    private func voiceMember(_ member: PartyVoiceMember, mutable: Bool) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: member.muted
-                ? "mic.slash"
-                : (member.talking
-                    ? "waveform"
-                    : "person.fill"))
-                .foregroundStyle(member.talking
-                    ? Palette.accent
-                    : .secondary)
-                    .frame(width: 18)
-                    .accessibilityHidden(true)
-            Text(member.isYou
-                ? "You"
-                : (member.onlineID.isEmpty
-                    ? "Party member"
-                    : member.onlineID))
-                .font(.callout)
+            HStack(spacing: 8) {
+                Image(systemName: member.mutedByYou
+                    ? "speaker.slash"
+                    : (member.muted
+                        ? "mic.slash"
+                        : (member.talking
+                            ? "waveform"
+                            : "person.fill")))
+                    .foregroundStyle(member.talking && !member.mutedByYou
+                        ? Palette.accent
+                        : .secondary)
+                        .frame(width: 18)
+                        .accessibilityHidden(true)
+                Text(Self.memberName(member))
+                    .font(.callout)
+                if member.mutedYou {
+                    Text("Muted you")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(Self.memberState(member))
             Spacer()
+            if mutable, !member.isYou {
+                stopButton(.memberMute(member.id)) {
+                    store.send(.toggleVoiceMember(member.id))
+                } label: {
+                    Label(
+                        member.mutedByYou
+                            ? "Unmute"
+                            : "Mute",
+                        systemImage: member.mutedByYou
+                            ? "speaker.slash.fill"
+                            : "speaker.wave.2.fill"
+                    )
+                    .font(.caption.weight(.medium))
+                }
+                .focusBorderShape(.capsule)
+                .accessibilityLabel(Self.memberMuteLabel(member))
+            }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(Self.memberState(member))
+    }
+
+    /// The name a member's row shows.
+    ///
+    /// - Parameter member: The member.
+    /// - Returns: "You", their online id, or "Party member" when PSN named none.
+    static func memberName(_ member: PartyVoiceMember) -> String {
+        member.isYou
+            ? "You"
+            : (member.onlineID.isEmpty
+                ? "Party member"
+                : member.onlineID)
+    }
+
+    /// What a member's Mute button says to assistive technologies.
+    ///
+    /// - Parameter member: The member.
+    /// - Returns: "Mute" or "Unmute" with the member's name.
+    static func memberMuteLabel(_ member: PartyVoiceMember) -> String {
+        (member.mutedByYou
+            ? "Unmute "
+            : "Mute ") + memberName(member)
     }
 
     /// What a member's voice row says to assistive technologies.
     ///
     /// - Parameter member: The member.
-    /// - Returns: Their state in words.
+    /// - Returns: Their state in words, then whether the person muted them and whether they muted the person.
     static func memberState(_ member: PartyVoiceMember) -> String {
-        if member.muted {
-            return "Muted"
+        let state = if member.muted {
+            "Muted"
+        } else if member.talking {
+            "Talking"
+        } else if member.heard {
+            "Connected"
+        } else {
+            "Not connected"
         }
-        if member.talking {
-            return "Talking"
-        }
-        return member.heard
-            ? "Connected"
-            : "Not connected"
+        return ([state]
+            + (member.mutedByYou
+                ? ["Muted by you"]
+                : [])
+            + (member.mutedYou
+                ? ["Muted you"]
+                : []))
+            .joined(separator: ", ")
     }
 
     /// The line above the voice chat's members.

@@ -18,6 +18,7 @@ private final class VoiceScript: Sendable {
     let invited = LockIsolated<[InvitationTarget]>([])
     let left = LockIsolated<[UUID]>([])
     let muted = LockIsolated<[Bool]>([])
+    let mutedMembers = LockIsolated<[String: Bool]>([:])
 
     init() {
         (events, continuation) = AsyncStream.makeStream()
@@ -88,6 +89,11 @@ private final class VoiceScript: Sendable {
             setMuted: { _, muted in
                 script.muted.withValue {
                     $0.append(muted)
+                }
+            },
+            setMemberMuted: { _, member, muted in
+                script.mutedMembers.withValue {
+                    $0[member] = muted
                 }
             }
         )
@@ -321,4 +327,79 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
         handoff: .voiceMute,
         rejoinOffered: false
     ) == nil)
+}
+
+@MainActor @Test func mutingAMemberAsksTheVisitToMuteThemForThePersonOnly() async {
+    let script = VoiceScript()
+    let store = voiceStore(script)
+    await store.send(.watch(profile))
+    await store.send(.opened)
+    await store.send(.joinVoice("p-1"))
+    await store.receive(\.voicePermission)
+    await store.send(.toggleVoiceMember("42"))
+    #expect(script.mutedMembers.value.isEmpty)
+    script.continuation.yield(.status(liveStatus))
+    await store.receive(\.voiceEvent)
+    await store.send(.toggleVoiceMember("42"))
+    #expect(script.mutedMembers.value == ["42": true])
+    await store.send(.toggleVoiceMember("200"))
+    #expect(script.mutedMembers.value == ["42": true])
+    await store.send(.toggleVoiceMember("42"))
+    #expect(script.mutedMembers.value == ["42": false])
+    #expect(script.muted.value.isEmpty)
+    await store.send(.toggleVoiceMute)
+    #expect(script.muted.value == [true])
+    await store.send(.leaveVoice)
+    script.continuation.yield(.ended(nil))
+    script.continuation.finish()
+    await store.receive(\.voiceEvent)
+    await store.send(.watch(nil))
+}
+
+@MainActor @Test func membersSayWhoMutedWhomAndOnlyOthersGetAMuteStopOnceLive() {
+    let muted = PartyVoiceMember(
+        id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false,
+        mutedByYou: true, mutedYou: true
+    )
+    #expect(PSNAlertsPanel.memberState(muted) == "Connected, Muted by you, Muted you")
+    #expect(PSNAlertsPanel.memberMuteLabel(muted) == "Unmute host")
+    #expect(PSNAlertsPanel.memberMuteLabel(liveStatus.members[1]) == "Mute host")
+    #expect(PSNAlertsPanel.memberName(liveStatus.members[0]) == "You")
+    let unnamed = PartyVoiceMember(id: "7", onlineID: "", isYou: false, heard: false, talking: false, muted: true)
+    #expect(PSNAlertsPanel.memberName(unnamed) == "Party member")
+    #expect(PSNAlertsPanel.memberState(unnamed) == "Muted")
+
+    let visit = UUID()
+    #expect(PSNAlertsPanel.controlRows(.live(visit, party: .existing("p"), liveStatus)) == [
+        [.memberMute("42")], [.voiceMute, .voiceLeave, .voiceInvite]
+    ])
+    #expect(PSNAlertsPanel.controlRows(.joining(visit, party: .existing("p"), liveStatus)) == [
+        [.voiceMute, .voiceLeave]
+    ])
+    let three: [[PSNAlertsPanel.Focus]] = [
+        [.memberMute("42")], [.memberMute("43")], [.memberMute("44")], [.voiceMute, .voiceLeave, .voiceInvite]
+    ]
+    let control: [[PSNAlertsPanel.Focus]] = [[.voiceMute, .voiceLeave, .voiceInvite]]
+    #expect(PSNAlertsPanel.memberFocus(
+        focused: .memberMute("43"), from: three, to: [[.memberMute("42")], [.memberMute("44")]] + control
+    ) == .memberMute("44"))
+    #expect(PSNAlertsPanel.memberFocus(
+        focused: .memberMute("44"), from: three, to: [[.memberMute("42")], [.memberMute("43")]] + control
+    ) == .memberMute("43"))
+    #expect(PSNAlertsPanel.memberFocus(focused: .memberMute("42"), from: three, to: control) == .voiceMute)
+    #expect(PSNAlertsPanel.memberFocus(
+        focused: .memberMute("42"), from: three, to: [[.voiceMute, .voiceLeave]]
+    ) == .voiceMute)
+    #expect(PSNAlertsPanel.memberFocus(
+        focused: .memberMute("42"), from: three, to: [[.memberMute("44")], [.memberMute("42")]] + control
+    ) == nil)
+    #expect(PSNAlertsPanel.memberFocus(focused: .voiceMute, from: three, to: control) == nil)
+    #expect(PSNAlertsPanel.memberFocus(focused: .memberMute("42"), from: three, to: []) == nil)
+    #expect(PSNAlertsPanel.voiceFocus(
+        from: .live(visit, party: .existing("p"), liveStatus),
+        to: .ended(nil, party: .existing("p")),
+        focused: .memberMute("42"),
+        handoff: nil,
+        rejoinOffered: false
+    ) == .refresh)
 }

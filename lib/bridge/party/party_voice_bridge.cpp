@@ -1,3 +1,4 @@
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <map>
@@ -5,6 +6,7 @@
 #include <mutex>
 #include <set>
 #include <span>
+#include <system_error>
 #include <thread>
 
 #include "boundary.hpp"
@@ -26,9 +28,10 @@ auto facts_of(const libchiaking::party::VoiceChatStatus& status)
                          status.microphone_muted,
                          status.party_id};
   for (const auto& member : status.members) {
-    facts.members.push_back(VoiceMemberFacts{
-        std::to_string(member.account_id), member.online_id, member.you,
-        member.heard, member.talking, member.muted});
+    facts.members.push_back(
+        VoiceMemberFacts{std::to_string(member.account_id), member.online_id,
+                         member.you, member.heard, member.talking, member.muted,
+                         member.muted_by_you, member.muted_you});
   }
   return facts;
 }
@@ -185,27 +188,30 @@ auto PartyVoiceBridge::available() -> bool {
 }
 
 auto PartyVoiceBridge::run(const Request& request, const Bytes& account_id,
-                           const std::string& party_id, std::uint64_t handle,
-                           VoiceStatusArrived status,
+                           const std::string& party_id, bool bridge_only,
+                           std::uint64_t handle, VoiceStatusArrived status,
                            VoicePlaybackArrived playback, void* context)
     -> VoiceChatOutcome {
   return run_visit(request, account_id, handle, status, playback, context,
                    [&](libchiaking::party::PartyVoice& voice,
                        libchiaking::users::PsUser& user, Relay& relay) {
-                     return voice.join(user, party_id, relay);
+                     return voice.join(user, party_id, relay,
+                                       {.bridge_only = bridge_only});
                    });
 }
 
 auto PartyVoiceBridge::start_party(const Request& request,
-                                   const Bytes& account_id,
+                                   const Bytes& account_id, bool bridge_only,
                                    std::uint64_t handle,
                                    VoiceStatusArrived status,
                                    VoicePlaybackArrived playback, void* context)
     -> VoiceChatOutcome {
-  return run_visit(request, account_id, handle, status, playback, context,
-                   [](libchiaking::party::PartyVoice& voice,
-                      libchiaking::users::PsUser& user,
-                      Relay& relay) { return voice.start_party(user, relay); });
+  return run_visit(
+      request, account_id, handle, status, playback, context,
+      [bridge_only](libchiaking::party::PartyVoice& voice,
+                    libchiaking::users::PsUser& user, Relay& relay) {
+        return voice.start_party(user, relay, {.bridge_only = bridge_only});
+      });
 }
 
 void PartyVoiceBridge::leave(std::uint64_t handle) {
@@ -213,9 +219,29 @@ void PartyVoiceBridge::leave(std::uint64_t handle) {
 }
 
 void PartyVoiceBridge::set_microphone_muted(std::uint64_t handle, bool muted) {
-  if (const auto visit = Visits::shared().find(handle)) {
-    visit->set_microphone_muted(muted);
-  }
+  Boundary::fenced(false, [&] {
+    if (const auto visit = Visits::shared().find(handle)) {
+      visit->set_microphone_muted(muted);
+    }
+    return true;
+  });
+}
+
+void PartyVoiceBridge::set_member_muted(std::uint64_t handle,
+                                        const std::string& account_id,
+                                        bool muted) {
+  Boundary::fenced(false, [&] {
+    std::uint64_t account{};
+    const auto* const end = account_id.data() + account_id.size();
+    const auto parsed = std::from_chars(account_id.data(), end, account);
+    if (parsed.ec != std::errc{} || parsed.ptr != end) {
+      return false;
+    }
+    if (const auto visit = Visits::shared().find(handle)) {
+      visit->set_member_muted(account, muted);
+    }
+    return true;
+  });
 }
 
 auto PartyVoiceBridge::send_microphone(std::uint64_t handle,

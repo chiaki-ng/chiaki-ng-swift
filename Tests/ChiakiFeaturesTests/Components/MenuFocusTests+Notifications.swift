@@ -675,3 +675,230 @@ extension MenuFocusTests {
         #expect(attempts.started.value == 2)
     }
 }
+
+private let mutedSelf = PartyVoiceMember(
+    id: "1", onlineID: "me", isYou: true, heard: true, talking: false, muted: false
+)
+
+private func guest(_ id: String, _ name: String, mutedByYou: Bool = false) -> PartyVoiceMember {
+    PartyVoiceMember(
+        id: id, onlineID: name, isYou: false, heard: true, talking: false, muted: false,
+        mutedByYou: mutedByYou, mutedYou: id == "42"
+    )
+}
+
+private final class MutedMembers: Sendable {
+    let events: AsyncStream<PartyVoiceEvent>
+    let continuation: AsyncStream<PartyVoiceEvent>.Continuation
+    let roster: LockIsolated<[PartyVoiceMember]>
+    let members = LockIsolated<[String: Bool]>([:])
+    let microphone = LockIsolated<[Bool]>([])
+
+    init(_ others: [PartyVoiceMember] = [guest("42", "Host")]) {
+        (events, continuation) = AsyncStream.makeStream()
+        roster = LockIsolated([mutedSelf] + others)
+    }
+
+    func report(_ stage: PartyVoiceStage = .live, others: [PartyVoiceMember]? = nil) {
+        if let others {
+            roster.setValue([mutedSelf] + others)
+        }
+        continuation.yield(.status(PartyVoiceStatus(stage: stage, members: roster.value, partyID: "p-new")))
+    }
+
+    func mute(_ member: String, _ muted: Bool) {
+        members.withValue {
+            $0[member] = muted
+        }
+        roster.withValue { roster in
+            roster = roster.map { listed in
+                listed.id == member
+                    ? guest(listed.id, listed.onlineID, mutedByYou: muted)
+                    : listed
+            }
+        }
+        report()
+    }
+}
+
+@MainActor private func memberMutePanel(_ script: MutedMembers, invited: Bool = true) -> StoreOf<PSNAlertsFeature> {
+    var state = PSNAlertsFeature.State()
+    if invited {
+        state.items = [
+            PSNAlertsFeature.Item(
+                id: "party:p-1",
+                kind: .party(PSNPartyAlert(sender: "Host", sessionID: "p-1")),
+                arrived: Date(timeIntervalSince1970: 0)
+            )
+        ]
+    }
+    state.watch = .watching(ProfileID(uuid: UUID(1)), UUID(0))
+    state.voiceAvailable = true
+    let store = Store(initialState: state) {
+        PSNAlertsFeature()
+    } withDependencies: {
+        $0.uuid = .incrementing
+        $0.settings = .inMemory()
+        $0.platform.notificationPermission = {
+            .allowed
+        }
+        $0.partyVoice = PartyVoiceClient(
+            available: {
+                true
+            },
+            requestMicrophone: {
+                true
+            },
+            start: { _, _, _ in
+                script.report()
+                return script.events
+            },
+            startParty: { _, _ in
+                script.report()
+                return script.events
+            },
+            leave: { _ in
+            },
+            setMuted: { _, muted in
+                script.microphone.withValue {
+                    $0.append(muted)
+                }
+            },
+            setMemberMuted: { _, member, muted in
+                script.mute(member, muted)
+            }
+        )
+    }
+    store.send(.settings(.appeared))
+    return store
+}
+
+@MainActor private func openMemberPanel(_ store: StoreOf<PSNAlertsFeature>) -> MenuFocusHarness {
+    MenuFocusHarness(width: 600, height: 1100) { _ in
+        MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+        })
+    }
+}
+
+extension MenuFocusTests {
+    private func joinLive(_ harness: MenuFocusHarness, _ store: StoreOf<PSNAlertsFeature>, downs: Int) async {
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send(Array(repeating: .down, count: downs) + [.confirm])
+        await waitUntil(harness) {
+            store.voice.phase.status?.stage == .live
+        }
+        await harness.pause(300)
+    }
+
+    @Test func aMemberIsMutedAndUnmutedForThePersonWithTheController() async {
+        let script = MutedMembers()
+        let store = memberMutePanel(script)
+        let harness = openMemberPanel(store)
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await joinLive(harness, store, downs: 4)
+        #expect(store.voice.phase.status?.members.last?.mutedYou == true)
+        await harness.send([.up, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase.status?.members.last?.mutedByYou == true
+        }
+        #expect(script.members.value == ["42": true])
+        #expect(script.microphone.value.isEmpty)
+        await harness.pause(200)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            store.voice.phase.status?.members.last?.mutedByYou == false
+        }
+        #expect(script.members.value == ["42": false])
+        await harness.send([.down, .confirm])
+        await waitUntil(harness) {
+            script.microphone.value == [true]
+        }
+        #expect(script.microphone.value == [true])
+        #expect(script.members.value == ["42": false])
+    }
+
+    @Test func focusFollowsAMemberWhoMovesAndMovesOnWhenTheirMuteGoes() async {
+        let script = MutedMembers([guest("42", "Host"), guest("43", "Guest")])
+        let store = memberMutePanel(script)
+        let harness = openMemberPanel(store)
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await joinLive(harness, store, downs: 4)
+        await harness.send([.up, .up])
+        script.report(others: [guest("43", "Guest"), guest("42", "Host")])
+        await waitUntil(harness) {
+            store.voice.phase.status?.members[1].id == "43"
+        }
+        await harness.pause(200)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            script.members.value["42"] == true
+        }
+        #expect(script.members.value == ["42": true])
+        await harness.pause(200)
+        script.report(others: [guest("43", "Guest")])
+        await waitUntil(harness) {
+            store.voice.phase.status?.members.count == 2
+        }
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            script.members.value["43"] == true
+        }
+        #expect(script.members.value == ["42": true, "43": true])
+        #expect(script.microphone.value.isEmpty)
+    }
+
+    @Test func focusMovesToMuteWhenTheVoiceChatDropsBackToConnecting() async {
+        let script = MutedMembers()
+        let store = memberMutePanel(script)
+        let harness = openMemberPanel(store)
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await joinLive(harness, store, downs: 4)
+        await harness.send(.up)
+        script.report(.connecting)
+        await waitUntil(harness) {
+            store.voice.phase.status?.stage == .connecting
+        }
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            script.microphone.value == [true]
+        }
+        #expect(script.microphone.value == [true])
+        #expect(script.members.value.isEmpty)
+    }
+
+    @Test func aMemberOfAStartedPartyIsMutedWithTheController() async {
+        let script = MutedMembers()
+        let store = memberMutePanel(script, invited: false)
+        let harness = openMemberPanel(store)
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await joinLive(harness, store, downs: 2)
+        #expect(store.voice.phase.party == .new)
+        await harness.send([.up, .confirm])
+        await waitUntil(harness) {
+            script.members.value == ["42": true]
+        }
+        #expect(script.members.value == ["42": true])
+        await harness.send([.confirm, .confirm])
+        await harness.pause(200)
+        await waitUntil(harness) {
+            store.voice.phase.status?.members.last?.mutedByYou == true
+        }
+        #expect(script.members.value == ["42": true])
+    }
+}
