@@ -228,7 +228,8 @@ struct PSNAlertsPanel: View {
                 to: new,
                 focused: focus,
                 handoff: voiceHandoff,
-                rejoinOffered: store.voiceAvailable && store.voice.startedParty != nil
+                rejoinOffered: store.voiceAvailable && store.voice.startedParty != nil,
+                joinStop: joinStop(for: old.party)
             )
             voiceHandoff = nil
             guard let next else {
@@ -248,7 +249,9 @@ struct PSNAlertsPanel: View {
     /// Once a visit reports, focus takes the stop its button handed over, Mute. When a visit of a party the person
     /// started or rejoined ends as asked, focus lands on Rejoin your party, or on Refresh when it is not offered;
     /// when such a visit ends with a problem, including before it reported anything, focus returns to the button
-    /// that started it. When a visit joined from an invitation ends, focus inside its controls moves to Refresh.
+    /// that started it. When a visit joined from an invitation ends before it reported anything, as when the
+    /// microphone was denied, focus returns to its Join voice chat; once it had reported, focus inside its controls
+    /// moves to Refresh.
     ///
     /// - Parameters:
     ///   - old: The phase before.
@@ -256,13 +259,15 @@ struct PSNAlertsPanel: View {
     ///   - focused: The focused stop.
     ///   - handoff: The stop a Join, Start or Rejoin button handed focus to, if any.
     ///   - rejoinOffered: Whether Rejoin your party is shown now.
+    ///   - joinStop: The Join voice chat shown now for the party the visit was for, if any.
     /// - Returns: The stop to focus, or `nil` when focus stays.
     static func voiceFocus(
         from old: PartyVoiceMachine.Phase,
         to new: PartyVoiceMachine.Phase,
         focused: Focus?,
         handoff: Focus?,
-        rejoinOffered: Bool
+        rejoinOffered: Bool,
+        joinStop: Focus? = nil
     ) -> Focus? {
         if old.status == nil, new.status != nil {
             return handoff
@@ -282,7 +287,7 @@ struct PSNAlertsPanel: View {
             return .startParty
         }
         guard old.status != nil else {
-            return nil
+            return joinStop
         }
         switch focused {
         case .voiceMute, .voiceLeave, .voiceInvite, .memberMute, nil:
@@ -294,11 +299,32 @@ struct PSNAlertsPanel: View {
         }
     }
 
-    /// Where focus goes when the focused member's Mute leaves the voice chat's rows while the voice chat runs, as
-    /// when the member left or the voice chat dropped from live to connecting.
+    /// The Join voice chat shown now under the invitation to a party, if any.
     ///
-    /// Focus moves to the next member's Mute in the old order that is still shown, else the previous one, else the
-    /// voice chat's own Mute. A member moving within the list keeps focus.
+    /// - Parameter party: The party.
+    /// - Returns: The stop, or `nil` when no listed invitation offers it.
+    private func joinStop(for party: PartyVoiceParty?) -> Focus? {
+        guard case .existing(let session) = party,
+              let item = store.items.first(where: { item in
+                  if case .party(let invitation) = item.kind {
+                      return invitation.sessionID == session
+                  }
+                  return false
+              }) else {
+            return nil
+        }
+        let stop = Focus.joinVoice(item.id)
+        return rows.joined().contains(stop)
+            ? stop
+            : nil
+    }
+
+    /// Where focus goes when the focused member's Mute or Invite leaves the voice chat's rows while the voice chat
+    /// runs, as when the member left or the voice chat dropped from live to connecting.
+    ///
+    /// From a member's Mute, focus moves to the next member's Mute in the old order that is still shown, else the
+    /// previous one, else the voice chat's own Mute; from Invite, it moves to Mute. A member moving within the list
+    /// keeps focus.
     ///
     /// - Parameters:
     ///   - focused: The focused stop.
@@ -306,11 +332,16 @@ struct PSNAlertsPanel: View {
     ///   - new: The voice chat's rows now.
     /// - Returns: The stop to focus, or `nil` when focus stays or the voice chat's own Mute is gone too.
     static func memberFocus(focused: Focus?, from old: [[Focus]], to new: [[Focus]]) -> Focus? {
-        guard let focused, case .memberMute = focused else {
+        let shown = Set(new.joined())
+        guard let focused, !shown.contains(focused), shown.contains(.voiceMute) else {
             return nil
         }
-        let shown = Set(new.joined())
-        guard !shown.contains(focused), shown.contains(.voiceMute) else {
+        switch focused {
+        case .voiceInvite:
+            return .voiceMute
+        case .memberMute:
+            break
+        default:
             return nil
         }
         let members = old.joined().filter { stop in

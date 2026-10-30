@@ -327,6 +327,13 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
         handoff: .voiceMute,
         rejoinOffered: false
     ) == nil)
+    #expect(PSNAlertsPanel.voiceFocus(
+        from: .requestingPermission(visit, party: .existing("p")),
+        to: .ended(.microphoneDenied, party: .existing("p")), focused: nil,
+        handoff: .voiceMute,
+        rejoinOffered: false,
+        joinStop: .joinVoice("party:p")
+    ) == .joinVoice("party:p"))
 }
 
 @MainActor @Test func mutingAMemberAsksTheVisitToMuteThemForThePersonOnly() async {
@@ -394,6 +401,11 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
         focused: .memberMute("42"), from: three, to: [[.memberMute("44")], [.memberMute("42")]] + control
     ) == nil)
     #expect(PSNAlertsPanel.memberFocus(focused: .voiceMute, from: three, to: control) == nil)
+    #expect(PSNAlertsPanel.memberFocus(
+        focused: .voiceInvite, from: three, to: [[.voiceMute, .voiceLeave]]
+    ) == .voiceMute)
+    #expect(PSNAlertsPanel.memberFocus(focused: .voiceInvite, from: three, to: control) == nil)
+    #expect(PSNAlertsPanel.memberFocus(focused: .voiceLeave, from: three, to: []) == nil)
     #expect(PSNAlertsPanel.memberFocus(focused: .memberMute("42"), from: three, to: []) == nil)
     #expect(PSNAlertsPanel.voiceFocus(
         from: .live(visit, party: .existing("p"), liveStatus),

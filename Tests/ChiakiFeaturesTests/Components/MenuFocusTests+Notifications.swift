@@ -611,9 +611,19 @@ private final class StartAttempts: Sendable {
 
 @MainActor private func failingStartPanel(
     _ attempts: StartAttempts,
-    microphone: Bool
+    microphone: Bool,
+    invited: Bool = false
 ) -> StoreOf<PSNAlertsFeature> {
     var state = PSNAlertsFeature.State()
+    if invited {
+        state.items = [
+            PSNAlertsFeature.Item(
+                id: "party:p-1",
+                kind: .party(PSNPartyAlert(sender: "Host", sessionID: "p-1")),
+                arrived: Date(timeIntervalSince1970: 0)
+            )
+        ]
+    }
     state.watch = .watching(ProfileID(uuid: UUID(1)), UUID(0))
     state.voiceAvailable = true
     let store = Store(initialState: state) {
@@ -684,6 +694,34 @@ extension MenuFocusTests {
         }
         #expect(attempts.asked.value == 2)
         #expect(attempts.started.value == 0)
+    }
+
+    @Test func aDeniedMicrophoneReturnsFocusToJoinVoiceChat() async {
+        let attempts = StartAttempts()
+        let store = failingStartPanel(attempts, microphone: false, invited: true)
+        let harness = MenuFocusHarness(width: 600, height: 800) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+            })
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send([.down, .down, .down, .down, .confirm])
+        await waitUntil(harness) {
+            store.voice.phase == .ended(.microphoneDenied, party: .existing("p-1"))
+        }
+        #expect(attempts.asked.value == 1)
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            attempts.asked.value == 2
+        }
+        #expect(attempts.asked.value == 2)
+        #expect(store.voice.phase == .ended(.microphoneDenied, party: .existing("p-1")))
     }
 
     @Test func aRefusedStartReturnsFocusToStartAParty() async {
@@ -915,6 +953,30 @@ extension MenuFocusTests {
         }
         #expect(script.microphone.value == [true])
         #expect(script.members.value.isEmpty)
+    }
+
+    @Test func focusMovesFromInviteToMuteWhenTheVoiceChatDropsBackToConnecting() async {
+        let script = MutedMembers()
+        let store = memberMutePanel(script)
+        let harness = openMemberPanel(store)
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await joinLive(harness, store, downs: 4)
+        await harness.send([.right, .right])
+        await harness.pause(200)
+        script.report(.connecting)
+        await waitUntil(harness) {
+            store.voice.phase.status?.stage == .connecting
+        }
+        await harness.pause(300)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            script.microphone.value == [true]
+        }
+        #expect(script.microphone.value == [true])
+        #expect(store.destination == nil)
     }
 
     @Test func aMemberOfAStartedPartyIsMutedWithTheController() async {
