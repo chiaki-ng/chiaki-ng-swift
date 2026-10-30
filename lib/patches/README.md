@@ -21,3 +21,31 @@ Controls configuration remains payload version 1. These are additive optional fi
 Native tests cover PCM signs and gain, packet offsets, trigger ordering, unsupported-device rejection, fragmented input, bounded overflow, expiry, cancellation and intensity routing. Swift tests cover preference decoding and round trips. Building and static analysis validate integration with the pinned SDL driver. Queue acceptance is not a HID-write acknowledgement, and neither proves actuator response. SDL's inherited worker does not return individual HID-write results to the app. Probe measurements on one Bluetooth DualSense with the controller resting and macOS outside Game Mode showed that the link carried about one 78-byte output report per 15 ms input interval, so this format reaches about 0.69 of real time there. With Chiaki-ng full screen in Game Mode the interval drops to 7.5 ms and the same reports reach about 1.36 times real time; on that link the user judged the feel close to the wired route. Simultaneous effects and physical latency remain unverified; the GUI labels native output experimental.
 
 To validate on hardware, select the intended DualSense, connect it over Bluetooth, enable native haptics under Controls / Controllers / Haptics, save and start a new PS5 stream. Check waveform feedback, intensity/off settings, triggers, focus loss, disconnection and reconnection. Over USB the app does not use this patch for haptics: it plays the waveform through the controller's USB audio channels (`lib/bridge/haptic_audio.c`), and this patch only carries adaptive triggers and standard effects there.
+
+# WebRTC dependency patches
+
+Party voice connects to a voice bridge and to other members through libdatachannel 0.24.6, which uses libjuice 1.7.4 for ICE. Two project-local patches change these libraries; neither is an upstream feature, and both libraries keep their Mozilla Public License 2.0 and copyright notices. `Tools/Dependencies/build.py` applies them to the pinned release archives right after extracting them. It skips a patch that is already present and stops with an error when one no longer applies, so a changed upstream integration point fails the dependency build instead of producing an unpatched library. Each patch's SHA-256 is part of the dependency cache key, so changing a patch rebuilds the cache; the build records the patch digests in the library's `share/licenses/<name>/SOURCE.txt` and in `build-manifest.json`.
+
+## libjuice-goog-network-info.patch
+
+`stun_write` adds a GOOG-NETWORK-INFO attribute (type 0xC057) to every STUN binding request that carries a PRIORITY attribute, which means every ICE connectivity check. Its four-byte value is network id 1 and network cost 0. The attribute is written before MESSAGE-INTEGRITY and FINGERPRINT, so both cover it.
+
+The voice bridge ignores connectivity checks without GOOG-NETWORK-INFO, so without the patch ICE with the bridge never succeeds and party voice cannot connect. The attribute is in the comprehension-optional range, so ICE agents that do not know it ignore it; members connected directly accept checks with it.
+
+Scope: every ICE agent libjuice runs in the process. Responses, indications and TURN requests carry no PRIORITY and are unchanged. libjuice is linked only through libdatachannel, whose only user is the core's WebRTC provider (`lib/libchiaki/src/platform/webrtc/libdatachannel.cpp`), so in chiaki-ng only party voice and its loopback tests send it.
+
+## libdatachannel-sha1-dtls-signatures.patch
+
+The patch adds an opt-in `rtc::Configuration::allowSha1DtlsSignatures`, off by default. When a connection sets it, its DTLS transport makes two changes to that connection's OpenSSL session before the handshake starts, and logs "Accepting SHA-1 DTLS signatures" at debug level:
+- It installs a security callback that allows SHA-1 in signature-algorithm checks and passes every other check to the callback the session had before.
+- It sets the signature algorithms it offers and accepts to ECDSA with SHA-256, SHA-384 and SHA-512, RSA-PSS with SHA-256 and SHA-384, RSA PKCS#1 with SHA-256, SHA-384 and SHA-512, and last RSA PKCS#1 with SHA-1.
+
+The security level, protocol versions, cipher list and key-size checks stay as libdatachannel and OpenSSL set them. Connections that leave the field off are unchanged. The field exists only with the OpenSSL backend, which chiaki-ng builds.
+
+The voice bridge signs its DTLS 1.2 key exchange with RSA and SHA-1 whatever the client offers. OpenSSL 3 rejects SHA-1 signatures at its default security level, so without the setting the DTLS handshake with the bridge fails and party voice has no audio or data channels. The modern algorithms stay first, so a peer that can sign with SHA-256 or better still does. The peer's certificate is still checked against the fingerprint in its session description.
+
+Scope: one connection at a time. The core exposes the setting as `PeerConnectionProfile::accept_sha1_signatures`, and the party voice visit sets it only for its connection to the voice bridge. Direct connections to other members, and every other connection, leave it off. The core checks at configure time that libdatachannel has the field. Without it, the core builds without peer connections, and so without party voice.
+
+The core's WebRTC tests cover it:
+- two of our connections still connect when only one of them sets it, and only that one changes its DTLS setup;
+- a DTLS peer with an RSA certificate that signs only with SHA-1 fails the handshake without the setting and completes it with it.

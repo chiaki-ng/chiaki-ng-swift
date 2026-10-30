@@ -26,6 +26,9 @@ STATIC_OPTIONS = {
     "libdatachannel": ["-DUSE_SYSTEM_SRTP=ON", "-DUSE_SYSTEM_JUICE=ON", "-DUSE_SYSTEM_USRSCTP=ON",
                        "-DUSE_SYSTEM_PLOG=ON", "-DNO_WEBSOCKET=ON", "-DNO_EXAMPLES=ON", "-DNO_TESTS=ON"],
 }
+PATCHES = {"libjuice": ("libjuice-goog-network-info.patch",),
+           "libdatachannel": ("libdatachannel-sha1-dtls-signatures.patch",)}
+PATCH_DIRECTORY = PROJECT / "lib/patches"
 EXCLUDED_PREFIXES = "/opt/homebrew;/usr/local;/opt/local"
 CROSS_SEARCH = [f"-DCMAKE_FIND_ROOT_PATH_MODE_{kind}=BOTH" for kind in ("PACKAGE", "LIBRARY", "INCLUDE")]
 PLATFORMS = {
@@ -54,8 +57,11 @@ TOOLCHAIN = {
     "cmake": subprocess.check_output(["cmake", "--version"], text=True).splitlines()[0],
     "ninja": subprocess.check_output(["ninja", "--version"], text=True).strip(),
 }
+PATCH_DIGESTS = {patch: hashlib.sha256((PATCH_DIRECTORY / patch).read_bytes()).hexdigest()
+                 for name in BUILT for patch in PATCHES.get(name, ())}
 KEY = hashlib.sha256(Path(__file__).read_bytes() + json.dumps({name: SOURCES[name] for name in BUILT}, sort_keys=True).encode() + SDK.encode()
-                     + json.dumps(TOOLCHAIN, sort_keys=True).encode()).hexdigest()[:16]
+                     + json.dumps(TOOLCHAIN, sort_keys=True).encode()
+                     + json.dumps(PATCH_DIGESTS, sort_keys=True).encode()).hexdigest()[:16]
 ROOT = PROJECT / ".build/dependencies" / KEY
 PREFIX = ROOT / "prefix"
 ENV = {key: value for key, value in os.environ.items()
@@ -87,7 +93,21 @@ def source(name):
     directory = ROOT / f"{name}-{version}"
     if not directory.exists():
         subprocess.run(["tar", "-xf", str(archive), "-C", str(ROOT)], check=True)
+    for patch in PATCHES.get(name, ()):
+        apply(PATCH_DIRECTORY / patch, name, directory)
     return directory
+
+
+def apply(patch, name, directory):
+    present = subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=directory,
+                             capture_output=True)
+    if present.returncode == 0:
+        return
+    checked = subprocess.run(["git", "apply", "--check", str(patch)], cwd=directory, capture_output=True, text=True)
+    if checked.returncode:
+        raise SystemExit(f"{patch.name} does not apply to {name} {SOURCES[name][0]}; the upstream integration point "
+                         f"changed:\n{checked.stderr.strip()}")
+    subprocess.run(["git", "apply", str(patch)], cwd=directory, check=True)
 
 
 def build(name):
@@ -152,7 +172,8 @@ def build(name):
         for license_file in directory.glob(pattern):
             if license_file.is_file():
                 (notices / license_file.name).write_bytes(license_file.read_bytes())
-    (notices / "SOURCE.txt").write_text(f"{SOURCES[name][1]}\nSHA-256: {SOURCES[name][2]}\n")
+    (notices / "SOURCE.txt").write_text(f"{SOURCES[name][1]}\nSHA-256: {SOURCES[name][2]}\n" + "".join(
+        f"Patched with lib/patches/{patch}, SHA-256: {PATCH_DIGESTS[patch]}\n" for patch in PATCHES.get(name, ())))
     binaries = {}
     for binary in sorted([*(PREFIX / "lib").glob("*.dylib"), *(PREFIX / "lib").glob("*.a")]):
         if not binary.is_symlink():
@@ -172,7 +193,7 @@ elif not ARGUMENTS:
             build(name)
         manifest = {"architecture": "arm64", "platform": PLATFORM_NAME, "minimum_os": "26.0",
                     "toolchain": TOOLCHAIN,
-                    "sources": {name: SOURCES[name] for name in BUILT}, "recipe_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+                    "sources": {name: SOURCES[name] for name in BUILT}, "patches": PATCH_DIGESTS, "recipe_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
         (PREFIX / "share/licenses/build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 else:
     raise SystemExit("usage: build.py [--platform=macos|ios|ios-simulator] [--prefix]")

@@ -78,7 +78,8 @@ if [[ ! -e "$project_dir/lib/chiaki-ng-core/.git" ]]; then
 fi
 
 cmake -S "$project_dir/lib" -B "$build_dir" -G Ninja \
-    -U "*FFMPEG*" -U "*CURL*" -U "*OPENSSL*" -U "*OPUS*" -U "*MINIUPNPC*" \
+    -U "*FFMPEG*" -U "*CURL*" -U "*OPENSSL*" -U "*OPUS*" -U "*MINIUPNPC*" -U "*nghttp2*" \
+    -U "*LIBDATACHANNEL_*" -U "*LIBJUICE*" -U "*LIBSRTP*" -U "*USRSCTP*" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
