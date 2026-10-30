@@ -10,14 +10,19 @@ import Foundation
 final class PartyVoiceAudio: @unchecked Sendable {
     private static let blockSamples = 960
     private static let sampleRate = 48000.0
+    /// The most party audio held for playing, half a second; older samples are dropped first.
+    private static let mostBuffered = 24000
 
     private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
     private let voiceFormat: AVAudioFormat
     private let lock = NSLock()
     private var converter: AVAudioConverter?
+    private var monoInput: AVAudioFormat?
     private var sink: AVAudioSinkNode?
+    private var source: AVAudioSourceNode?
+    private var observer: NSObjectProtocol?
     private var pending = [Int16]()
+    private var playback = [Float]()
     private var running = false
 
     /// Creates a stopped engine, or returns `nil` when the voice format cannot be made.
@@ -65,11 +70,26 @@ final class PartyVoiceAudio: @unchecked Sendable {
         #endif
         let input = engine.inputNode
         try? input.setVoiceProcessingEnabled(true)
+        if input.isVoiceProcessingEnabled {
+            input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
+                enableAdvancedDucking: false,
+                duckingLevel: .min
+            )
+        }
         let inputFormat = input.outputFormat(forBus: 0)
+        // Voice processing delivers its result on the first channel of a discrete multi-channel layout, which
+        // a converter cannot mix down to mono, so the first channel is taken as it is and only resampled.
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0,
-              let converter = AVAudioConverter(from: inputFormat, to: voiceFormat) else {
+              let monoInput = AVAudioFormat(
+                  commonFormat: .pcmFormatFloat32,
+                  sampleRate: inputFormat.sampleRate,
+                  channels: 1,
+                  interleaved: false
+              ),
+              let converter = AVAudioConverter(from: monoInput, to: voiceFormat) else {
             return false
         }
+        self.monoInput = monoInput
         self.converter = converter
         let sink = AVAudioSinkNode { [weak self] _, frames, list in
             self?.capture(list, frames: frames, format: inputFormat, send: send)
@@ -78,8 +98,16 @@ final class PartyVoiceAudio: @unchecked Sendable {
         self.sink = sink
         engine.attach(sink)
         engine.connect(input, to: sink, format: inputFormat)
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: voiceFormat)
+        // The party's audio is pulled from a buffer rather than played with a player node: a player node raises
+        // an exception when the engine stops under it, as it can just after voice processing reconfigures the
+        // device.
+        let source = AVAudioSourceNode(format: voiceFormat) { [weak self] _, _, frames, list in
+            self?.render(list, frames: frames)
+            return noErr
+        }
+        self.source = source
+        engine.attach(source)
+        engine.connect(source, to: engine.mainMixerNode, format: voiceFormat)
         engine.prepare()
         do {
             try engine.start()
@@ -87,11 +115,32 @@ final class PartyVoiceAudio: @unchecked Sendable {
             stop()
             return false
         }
-        player.play()
+        guard engine.isRunning else {
+            stop()
+            return false
+        }
+        observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: nil
+        ) { [weak self] _ in
+            self?.restart()
+        }
         lock.lock()
         running = true
         lock.unlock()
         return true
+    }
+
+    private func restart() {
+        lock.lock()
+        let live = running
+        lock.unlock()
+        guard live, !engine.isRunning else {
+            return
+        }
+        engine.prepare()
+        try? engine.start()
     }
 
     /// Plays one block of the party's mixed voices.
@@ -99,39 +148,59 @@ final class PartyVoiceAudio: @unchecked Sendable {
     /// - Parameter samples: 16-bit mono samples at 48 kHz.
     func play(_ samples: UnsafeBufferPointer<Int16>) {
         lock.lock()
-        let live = running
-        lock.unlock()
-        guard live,
-              let buffer = AVAudioPCMBuffer(
-                  pcmFormat: voiceFormat,
-                  frameCapacity: AVAudioFrameCount(samples.count)
-              ),
-              let channel = buffer.floatChannelData?[0] else {
+        defer { lock.unlock() }
+        guard running else {
             return
         }
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        for index in 0 ..< samples.count {
-            channel[index] = Float(samples[index]) / Float(Int16.max)
+        playback.append(contentsOf: samples.lazy.map { Float($0) / Float(Int16.max) })
+        if playback.count > Self.mostBuffered {
+            playback.removeFirst(playback.count - Self.mostBuffered)
         }
-        player.scheduleBuffer(buffer)
     }
 
     /// Stops the microphone and the player.
     func stop() {
         lock.lock()
         running = false
+        playback.removeAll()
         lock.unlock()
-        player.stop()
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observer = nil
         engine.stop()
         if let sink {
             engine.disconnectNodeInput(sink)
             engine.detach(sink)
         }
         sink = nil
+        if let source {
+            engine.disconnectNodeOutput(source)
+            engine.detach(source)
+        }
+        source = nil
         try? engine.inputNode.setVoiceProcessingEnabled(false)
         #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
+    }
+
+    private func render(_ list: UnsafeMutablePointer<AudioBufferList>, frames: AVAudioFrameCount) {
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        guard let first = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else {
+            return
+        }
+        let wanted = Int(frames)
+        lock.lock()
+        let taken = min(wanted, playback.count)
+        for index in 0 ..< taken {
+            first[index] = playback[index]
+        }
+        playback.removeFirst(taken)
+        lock.unlock()
+        for index in taken ..< wanted {
+            first[index] = 0
+        }
     }
 
     private func capture(
@@ -140,13 +209,22 @@ final class PartyVoiceAudio: @unchecked Sendable {
         format: AVAudioFormat,
         send: @Sendable (UnsafeBufferPointer<Int16>) -> Void
     ) {
-        guard let converter,
-              let source = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: list, deallocator: nil),
+        guard let converter, let monoInput, format.commonFormat == .pcmFormatFloat32,
+              let source = AVAudioPCMBuffer(pcmFormat: monoInput, frameCapacity: frames),
+              let mono = source.floatChannelData?[0],
               let output = AVAudioPCMBuffer(
                   pcmFormat: voiceFormat,
                   frameCapacity: AVAudioFrameCount(Double(frames) * Self.sampleRate / format.sampleRate) + 32
               ) else {
             return
+        }
+        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
+        guard let first = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else {
+            return
+        }
+        let stride = format.isInterleaved ? Int(format.channelCount) : 1
+        for index in 0 ..< Int(frames) {
+            mono[index] = first[index * stride]
         }
         source.frameLength = frames
         var consumed = false

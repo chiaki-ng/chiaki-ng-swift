@@ -42,14 +42,29 @@ extension PartyVoiceClient {
                                 audio.play(samples)
                             }
                         var audioStarted = false
+                        var audioRetry: Task<Void, Never>?
                         for await event in events {
-                            if case .status(let status) = event, status.stage == .live, !audioStarted {
-                                audioStarted = audio.start { samples in
-                                    _ = bridge.sendMicrophone(handle: handle, samples: samples)
+                            if case .status(let status) = event, status.stage == .live, !audioStarted,
+                               audioRetry == nil {
+                                // The input device can refuse the first start, for example while another
+                                // app holds it, so starting is retried for a few seconds.
+                                audioRetry = Task {
+                                    for _ in 0 ..< 10 {
+                                        if Task.isCancelled { return }
+                                        if audio.start(send: { samples in
+                                            _ = bridge.sendMicrophone(handle: handle, samples: samples)
+                                        }) {
+                                            return
+                                        }
+                                        try? await Task.sleep(for: .milliseconds(500))
+                                    }
                                 }
+                                audioStarted = true
                             }
                             continuation.yield(event)
                         }
+                        audioRetry?.cancel()
+                        await audioRetry?.value
                         audio.stop()
                         visits.close(visit)
                         continuation.finish()
