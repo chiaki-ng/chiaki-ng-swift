@@ -1,0 +1,234 @@
+import ChiakiClients
+@testable import ChiakiFeatures
+import ChiakiModels
+import ComposableArchitecture
+import Foundation
+import Testing
+
+private let accountID = UUID(uuidString: "00000000-0000-0000-0000-0000000000AB")!
+private let profile = ProfileID(uuid: accountID)
+private let denID = HardwareID(hex: "0123456789ab")!
+private let den = RegistrationFlow.ConsoleTarget(
+    address: "192.0.2.5",
+    kind: .ps5,
+    id: UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!,
+    name: "Den",
+    hardwareID: "0123456789ab"
+)
+private let attic = RegistrationFlow.ConsoleTarget(
+    address: "192.0.2.6",
+    kind: .ps5,
+    id: UUID(uuidString: "00000000-0000-0000-0000-0000000000C2")!,
+    name: "Attic",
+    hardwareID: "ba9876543210"
+)
+private let session = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+private let visit = UUID(uuidString: "00000000-0000-0000-0000-0000000000F0")!
+private let liveStatus = PartyVoiceStatus(stage: .live, members: [
+    PartyVoiceMember(id: "1", onlineID: "me", isYou: true, heard: true, talking: false, muted: false),
+    PartyVoiceMember(id: "2", onlineID: "host", isYou: false, heard: true, talking: true, muted: false)
+])
+private let liveVoice = PartyVoiceMachine.Phase.live(visit, party: .existing("p-1"), liveStatus)
+
+private final class HomeJoinCalls: Sendable {
+    let games = LockIsolated<[String]>([])
+    let parties = LockIsolated<[String]>([])
+    let cloudJoins = LockIsolated<[String]>([])
+    let voiceLeft = LockIsolated<[UUID]>([])
+    let stream = StreamSessionCalls()
+
+    func client(on base: StreamSessionClient) -> StreamSessionClient {
+        var client = stream.client(on: base)
+        client.joinOn = { [games] _, joined, _ throws(CloudInvitationFailure) in
+            games.withValue {
+                $0.append(joined)
+            }
+        }
+        client.joinParty = { [parties] _, joined, _ throws(CloudInvitationFailure) in
+            parties.withValue {
+                $0.append(joined)
+            }
+        }
+        client.joinOnCloud = { [cloudJoins] _, joined throws(CloudInvitationFailure) in
+            cloudJoins.withValue {
+                $0.append(joined)
+            }
+        }
+        return client
+    }
+}
+
+private func invitation() -> CloudGameInvitation {
+    CloudGameInvitation(
+        id: session,
+        inviter: "Friend",
+        sessionName: "Lobby",
+        titleIDs: ["PPSA01234_00"],
+        sent: nil,
+        unread: true,
+        players: 1,
+        maxPlayers: 4,
+        joining: .joinable
+    )
+}
+
+@MainActor private func homeStore(_ calls: HomeJoinCalls) -> TestStoreOf<RootFeature> {
+    @Shared(.accounts) var accounts
+    @Shared(.selectedAccount) var selected
+    @Shared(.consoleCatalog) var catalog
+    let registrations = [
+        RegistrationFlow.Registration(profileID: accountID, console: den),
+        RegistrationFlow.Registration(profileID: accountID, console: attic)
+    ]
+    let account = RegistrationFlow.Profile(id: accountID, name: "Player", kind: .npsso, accountID: nil)
+    $accounts.withLock {
+        $0 = [account]
+    }
+    $selected.withLock {
+        $0 = accountID
+    }
+    $catalog.withLock {
+        $0 = registrations
+    }
+    var state = RootFeature.State(route: .library)
+    state.appData.restoreProfiles([account], selected: accountID)
+    state.appData.restoreRegistrations(registrations)
+    state.library.alerts.watch = .watching(profile, UUID(uuidString: "00000000-0000-0000-0000-0000000000E0")!)
+    state.library.alerts.voice = PartyVoiceMachine(phase: liveVoice)
+    state.library.alerts.voiceProfile = profile
+    state.library.alerts.voiceAvailable = true
+    state.library.alerts.panel = .open
+    let store = TestStore(initialState: state) {
+        RootFeature()
+    } withDependencies: {
+        $0.uuid = .incrementing
+        $0.continuousClock = TestClock()
+        $0.logger = .disabled
+        $0.settings = .inMemory()
+        $0.idleKakusanHosting()
+        $0.accounts.selectAccount = { _ in
+            true
+        }
+        $0.consoles.launchOptions = { _ in
+            .success(ConsoleLaunchOptions())
+        }
+        $0.streamSession = calls.client(on: $0.streamSession)
+        $0.partyVoice.leave = { left in
+            calls.voiceLeft.withValue {
+                $0.append(left)
+            }
+        }
+    }
+    store.exhaustivity = .off
+    return store
+}
+
+@MainActor @Test func aHomeGameJoinStartsRemotePlaySendsTheJoinOnceItPlaysAndKeepsTheVoiceChatLive(
+) async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    await store.send(.library(.alerts(.joinGame(session, denID))))
+    await store.receive(\.library.alertsPanelClosed)
+    await store.receive(.library(.delegate(.requested(.startConsoleToJoin(den, .local, join: UUID(0))))))
+    #expect(store.state.route == .stream)
+    #expect(store.state.library.alerts.panel == .closed)
+    await store.receive(.stream(.startConsole(account: accountID, console: den, route: .local)))
+    await store.receive(.library(.alerts(.streamChanged(.connecting(denID)))))
+    #expect(store.state.library.alerts.homeJoin.phase.isPending)
+    #expect(calls.games.value.isEmpty)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(denID)))))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(calls.games.value == [session])
+    #expect(store.state.library.alerts.homeJoin.phase == .joined(.game(session, on: denID)))
+    await store.receive(.stream(.toasts(.received(CloudSystemNotice(
+        kind: .consoleJoined,
+        title: "Den joined the game"
+    )))))
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    #expect(calls.voiceLeft.value.isEmpty)
+    await store.send(.view(.leaveStream))
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func aHomePartyJoinWhoseStreamFailsBeforeItPlaysIsDroppedWithoutSending() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    await store.send(.library(.alerts(.joinParty("p-2", denID))))
+    await store.receive(.stream(.startConsole(account: accountID, console: den, route: .local)))
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.failed(id, .renderer)))
+    await store.receive(.library(.alerts(.streamChanged(.idle))))
+    #expect(store.state.library.alerts.homeJoin.phase == .idle)
+    await store.send(.stream(.event(id, .firstFrame)))
+    #expect(calls.parties.value.isEmpty)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func aHomeJoinWhileAnotherConsoleStreamsIsRefusedAsPlayOnIsAndSendsNothing() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    await store.send(.view(.selectConsole(attic)))
+    await store.send(.view(.play(.local)))
+    await store.receive(\.stream.startConsole)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store
+        .receive(.library(.alerts(.streamChanged(.playing(attic.hardwareID.flatMap(HardwareID.init(hex:)))))))
+    await store.send(.library(.alerts(.joinGame(session, denID))))
+    guard case .awaitingStream(_, let join) = store.state.library.alerts.homeJoin.phase else {
+        Issue.record("The join did not wait for a stream")
+        return
+    }
+    await store.receive(.library(.alerts(.homeJoinStreamRefused(join))))
+    #expect(store.state.library.alerts.homeJoin.phase == .idle)
+    #expect(store.state.stream.pairing?.console == attic)
+    #expect(calls.games.value.isEmpty)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func aHomeJoinWhileRemotePlayToThatConsolePlaysGoesOutAtOnce() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    await store.send(.view(.selectConsole(den)))
+    await store.send(.view(.play(.local)))
+    await store.receive(\.stream.startConsole)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(denID)))))
+    let started = calls.stream.started.value
+    await store.send(.library(.alerts(.joinParty("p-3", denID))))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(calls.parties.value == ["p-3"])
+    #expect(calls.stream.started.value == started)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func playingAGameInvitationInTheCloudJoinsItOnceItPlaysAndKeepsTheVoiceChatLive(
+) async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    let games = try CloudLibrarySnapshot.decode(Data("""
+    {"schemaVersion":11,"nativeMode":true,"settledLocale":"en-GB","resolvedStoreLang":"en",
+    "games":[{"productId":"EP0000-PPSA01234_00-GAME000000000000","name":"New","platform":"ps5",
+    "category":"owned","isOwned":true,"plusCatalog":true,"streamServiceType":"pscloud",
+    "streamIdentifier":"new"}]}
+    """.utf8))
+    let request = try CloudLaunchRequest(accountID: accountID, game: games.games[0], joining: invitation())
+    await store.send(.library(.cloudLibrary(.delegate(.play(request)))))
+    #expect(store.state.route == .stream)
+    await store.receive(\.stream.start)
+    #expect(store.state.stream.invitations?.pendingJoin == invitation())
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(nil)))))
+    await store.receive(\.stream.invitations.joinFinished)
+    #expect(calls.cloudJoins.value == [session])
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    #expect(calls.voiceLeft.value.isEmpty)
+    await store.skipInFlightEffects(strict: false)
+}

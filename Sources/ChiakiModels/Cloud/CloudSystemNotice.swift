@@ -85,6 +85,9 @@ public struct CloudSystemNotice: Equatable, Sendable {
         case message
         /// The invitation the stream was started to accept could not be joined; the notice's detail says why.
         case invitationJoinFailed
+
+        /// A home PS5 joined the party or game the player accepted; the notice's title names the console.
+        case consoleJoined
     }
 
     /// What the console reported.
@@ -116,13 +119,14 @@ public struct CloudSystemNotice: Equatable, Sendable {
         return false
     }
 
-    /// How long the toast stays: longest for a trial running out, then a trophy, an invitation or a message,
-    /// then anything else.
+    /// How long the toast stays: longest for a trial running out, then a trophy, an invitation, a message or how
+    /// joining one ended, then anything else.
     public var shownFor: Duration {
         if kind == .trialTimeLeft {
             return .seconds(8)
         }
         return isTrophy || kind == .invitation || kind == .message || kind == .invitationJoinFailed
+            || kind == .consoleJoined
             ? .seconds(6)
             : .seconds(4)
     }
@@ -183,6 +187,8 @@ public struct CloudSystemNotice: Equatable, Sendable {
             .cloudNoticeMessage
         case .invitationJoinFailed:
             .cloudNoticeInvitationJoinFailed
+        case .consoleJoined:
+            "Invitation accepted"
         }
     }
 

@@ -20,6 +20,9 @@ public enum LibraryRequest: Equatable, Sendable {
     case addConsole
     /// Stream a paired console over this route.
     case startConsole(RegistrationFlow.ConsoleTarget, PlaybackRoute)
+    /// Stream a paired console over this route so a home PS5 join can be sent once it plays; a refused start is
+    /// reported to the join with this operation id.
+    case startConsoleToJoin(RegistrationFlow.ConsoleTarget, PlaybackRoute, join: UUID)
     /// Edit a paired console.
     case editConsole(ConsoleDraft)
     /// Ask to remove a paired console.

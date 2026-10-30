@@ -498,10 +498,10 @@ struct PSNAlertsPanel: View {
     /// - Returns: The console, or `nil` when no PS5 joined this entry's game.
     private func playable(_ item: PSNAlertsFeature.Item) -> HardwareID? {
         guard case .invitation(let invitation) = item.kind,
-              case .joined(invitation.id, let console) = store.homeJoin else {
+              case .joined(let target) = store.homeJoin.phase, target.session == invitation.id else {
             return nil
         }
-        return console
+        return target.console
     }
 
     /// The entries that carry their sender's Mute button: each sender's newest entry.
@@ -699,13 +699,14 @@ struct PSNAlertsPanel: View {
                     .focusBorderShape(.capsule)
                 }
             }
-            if let note = Self.joinNote(store.homeJoin, session: session, game: game, consoles: consoles) {
+            if let note = Self.joinNote(store.homeJoin.phase, session: session, game: game, consoles: consoles) {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if game, case .joined(session, let console) = store.homeJoin {
+            if game, case .joined(let target) = store.homeJoin.phase, target.session == session {
+                let console = target.console
                 stopButton(.playOn(id, console)) {
                     store.send(.playOn(console))
                 } label: {
@@ -1009,7 +1010,8 @@ struct PSNAlertsPanel: View {
     }
 
     private func joinTitle(session: String, console: PSNAlertsFeature.PartyConsole) -> Text {
-        if case .joining(session, console.hardwareID, _) = store.homeJoin {
+        let pending = store.homeJoin.phase
+        if pending.isPending, pending.target?.session == session, pending.target?.console == console.hardwareID {
             return Text(.notificationsPanelJoining)
         }
         return consoles.count > 1
@@ -1033,26 +1035,27 @@ struct PSNAlertsPanel: View {
     ///   - consoles: The consoles offered.
     /// - Returns: The line, or `nil` when the latest join is about another session or none was asked for.
     static func joinNote(
-        _ join: PSNAlertsFeature.HomeJoin,
+        _ join: HomeJoinMachine.Phase,
         session: String,
         game: Bool,
         consoles: [PSNAlertsFeature.PartyConsole]
     ) -> LocalizedStringResource? {
-        guard join.session == session else {
+        guard let target = join.target, target.session == session else {
             return nil
         }
         let name = { (console: HardwareID) in
             consoles.first { $0.hardwareID == console }?.name
                 ?? String(localized: .notificationsPanelYourConsole)
         }
+        let console = target.console
         switch join {
-        case .idle, .joining:
+        case .idle, .awaitingStream, .sending:
             return nil
-        case .joined(_, let console):
+        case .joined:
             return game
                 ? .notificationsHomeJoinJoinedGame(console: name(console))
                 : .notificationsHomeJoinJoinedParty(console: name(console))
-        case let .failed(_, console, failure):
+        case .failed(_, let failure):
             switch failure {
             case .sessionEnded, .cannotJoin, .full, .alreadyJoined:
                 return game

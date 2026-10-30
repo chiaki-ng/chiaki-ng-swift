@@ -277,7 +277,7 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
 @MainActor @Test func aStaleHomeJoinAnswerIsIgnored() async {
     let console = HardwareID(hex: "0123456789ab")!
     var state = PSNAlertsFeature.State()
-    state.homeJoin = .joining(session: "p-1", console: console, operation: UUID(5))
+    state.homeJoin = HomeJoinMachine(phase: .sending(.party("p-1", on: console), operation: UUID(5)))
     let store = TestStore(initialState: state) {
         PSNAlertsFeature()
     } withDependencies: {
@@ -286,9 +286,9 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
     }
     store.exhaustivity = .off
     await store.send(.homeJoinFinished(UUID(9), nil))
-    #expect(store.state.homeJoin == .joining(session: "p-1", console: console, operation: UUID(5)))
+    #expect(store.state.homeJoin.phase == .sending(.party("p-1", on: console), operation: UUID(5)))
     await store.send(.homeJoinFinished(UUID(5), nil))
-    #expect(store.state.homeJoin == .joined(session: "p-1", console: console))
+    #expect(store.state.homeJoin.phase == .joined(.party("p-1", on: console)))
 }
 
 @MainActor @Test func voiceFocusReturnsToTheButtonThatStartedAnOwnPartyOrToRejoin() {

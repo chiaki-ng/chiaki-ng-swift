@@ -206,6 +206,26 @@ struct RootStreamReducer: Reducer {
         }
     }
 
+    /// What the stream is doing, as a home PS5 join waiting for Remote Play to its console sees it.
+    ///
+    /// - Parameter state: The application's state.
+    /// - Returns: The stream, with the hardware id of the console a console stream plays.
+    static func homeJoinStream(_ state: State) -> HomeJoinMachine.Stream {
+        let console = state.stream.kind == .console
+            ? state.stream.pairing?.console.hardwareID.flatMap(HardwareID.init(hex:))
+            : nil
+        switch state.stream.status {
+        case .idle, .failed:
+            return .idle
+        case .connecting:
+            return .connecting(console)
+        case .playing:
+            return .playing(console)
+        case .stopping:
+            return .closing
+        }
+    }
+
     private func startConsole(_ target: StreamTarget, reselect: Bool, state: inout State) -> Effect<Action>? {
         guard let console = state.appData.console(target.consoleID, of: target.account) else {
             return nil

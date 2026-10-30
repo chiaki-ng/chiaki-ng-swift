@@ -74,6 +74,21 @@ private struct PartyPanel {
     return PartyPanel(store: store, consoles: consoles, asked: asked)
 }
 
+@MainActor private func joinOnceTheStreamPlays(
+    _ target: HomeJoinMachine.Target,
+    store: StoreOf<PSNAlertsFeature>,
+    harness: MenuFocusHarness
+) async {
+    await waitUntil(harness) {
+        store.homeJoin.phase.isPending
+    }
+    #expect(store.homeJoin.phase.target == target)
+    store.send(.streamChanged(.playing(target.console)))
+    await waitUntil(harness) {
+        store.homeJoin.phase == .joined(target)
+    }
+}
+
 extension MenuFocusTests {
     @Test func theNotificationsPanelStartsOnRefreshWalksDownAndBackCloses() async {
         let store = Store(initialState: panelState()) {
@@ -164,9 +179,7 @@ extension MenuFocusTests {
         await harness.send(.right)
         #expect(harness.focusedFrame == joinAttic)
         await harness.send(.confirm)
-        await waitUntil(harness) {
-            store.homeJoin == .joined(session: "p-1", console: attic)
-        }
+        await joinOnceTheStreamPlays(.party("p-1", on: attic), store: store, harness: harness)
         #expect(asked.value == [attic])
         await harness.pause(100)
         let joinedAttic = harness.focusedFrame
@@ -201,7 +214,8 @@ private let cloudMarker = HardwareID(hex: "ffffffffffff")!
 @MainActor private func gameInvitationPanel(
     session: String,
     joins: LockIsolated<[String]>,
-    plays: LockIsolated<[HardwareID]>
+    plays: LockIsolated<[HardwareID]>,
+    starts: LockIsolated<[HardwareID]> = LockIsolated([])
 ) -> StoreOf<PSNAlertsFeature> {
     var state = PSNAlertsFeature.State()
     state.items = [
@@ -235,6 +249,11 @@ private let cloudMarker = HardwareID(hex: "ffffffffffff")!
                     $0.append(cloudMarker)
                 }
             }
+            if case .delegate(.startStreamToJoin(let console, _)) = action {
+                starts.withValue {
+                    $0.append(console)
+                }
+            }
             return .none
         }
     } withDependencies: {
@@ -254,12 +273,13 @@ private let cloudMarker = HardwareID(hex: "ffffffffffff")!
 }
 
 extension MenuFocusTests {
-    @Test func aGameInvitationJoinsOnAPS5AndThenOffersPlay() async {
+    @Test func aGameInvitationStartsRemotePlayToJoinOnAPS5AndThenOffersPlay() async {
         let session = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         let den = HardwareID(hex: "0123456789ab")!
         let joins = LockIsolated<[String]>([])
         let plays = LockIsolated<[HardwareID]>([])
-        let store = gameInvitationPanel(session: session, joins: joins, plays: plays)
+        let starts = LockIsolated<[HardwareID]>([])
+        let store = gameInvitationPanel(session: session, joins: joins, plays: plays, starts: starts)
         let consoles = [PSNAlertsFeature.PartyConsole(hardwareID: den, name: "Den")]
         let harness = MenuFocusHarness(width: 600, height: 760) { _ in
             MenuFocusHostingView(rootView: PSNAlertsPanel(store: store, consoles: consoles) {
@@ -273,9 +293,8 @@ extension MenuFocusTests {
         _ = testNavigator.inputMode.controllerInput()
         await harness.pause(300)
         await harness.send([.down, .down, .down, .confirm])
-        await waitUntil(harness) {
-            store.homeJoin == .joined(session: session, console: den)
-        }
+        await joinOnceTheStreamPlays(.game(session, on: den), store: store, harness: harness)
+        #expect(starts.value == [den])
         #expect(joins.value == [session])
         await harness.pause(200)
         await harness.send([.down, .confirm])
@@ -797,7 +816,8 @@ private final class MutedMembers: Sendable {
     }
 }
 
-@MainActor private func memberMutePanel(_ script: MutedMembers, invited: Bool = true) -> StoreOf<PSNAlertsFeature> {
+@MainActor private func memberMutePanel(_ script: MutedMembers,
+                                        invited: Bool = true) -> StoreOf<PSNAlertsFeature> {
     var state = PSNAlertsFeature.State()
     if invited {
         state.items = [
@@ -1000,5 +1020,119 @@ extension MenuFocusTests {
             store.voice.phase.status?.members.last?.mutedByYou == true
         }
         #expect(script.members.value == ["42": true])
+    }
+}
+
+@MainActor private func libraryWithAPartyInvitation(
+    requests: LockIsolated<[LibraryRequest]>
+) -> StoreOf<LibraryFeature> {
+    let profileID = UUID()
+    let den = RegistrationFlow.ConsoleTarget(
+        address: "console-1",
+        kind: .ps5,
+        remoteDeviceID: Data([1]),
+        id: UUID(uuidString: "00000000-0000-0000-0000-000000000001"),
+        name: "Den",
+        hardwareID: "0123456789ab"
+    )
+    @Shared(.accounts) var accounts
+    @Shared(.selectedAccount) var selected
+    @Shared(.consoleCatalog) var catalog
+    $accounts.withLock {
+        $0 = [.init(id: profileID, name: "Player", kind: .npsso, accountID: nil)]
+    }
+    $selected.withLock {
+        $0 = profileID
+    }
+    $catalog.withLock {
+        $0 = [.init(profileID: profileID, console: den)]
+    }
+    var state = LibraryFeature.State(section: .consoles)
+    state.alerts.watch = .watching(ProfileID(uuid: profileID), UUID(0))
+    state.alerts.items = [
+        PSNAlertsFeature.Item(
+            id: "party:p-1",
+            kind: .party(PSNPartyAlert(sender: "Host", sessionID: "p-1")),
+            arrived: Date(timeIntervalSince1970: 0)
+        )
+    ]
+    return Store(initialState: state) {
+        LibraryFeature()
+        Reduce { _, action in
+            if case .requested(let request) = action {
+                requests.withValue {
+                    $0.append(request)
+                }
+            }
+            return .none
+        }
+    } withDependencies: {
+        $0.uuid = .incrementing
+        $0.continuousClock = ContinuousClock()
+        $0.settings = .inMemory()
+        $0.platform.notificationPermission = {
+            .allowed
+        }
+        $0.partyVoice.available = {
+            false
+        }
+        $0.streamSession.invitations = { _ throws(CloudInvitationFailure) in
+            []
+        }
+    }
+}
+
+extension MenuFocusTests {
+    @Test func joiningOnAHomePS5ClosesTheNotificationsPanelAndReturnsFocusToTheBellAsPlayOnDoes() async {
+        let requests = LockIsolated<[LibraryRequest]>([])
+        let store = libraryWithAPartyInvitation(requests: requests)
+        let harness = MenuFocusHarness(width: 1000, height: 800) { _ in
+            MenuFocusHostingView(rootView: LibraryView(store: store)
+                .environment(\.quitControlShown, true))
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await harness.open()
+        _ = testNavigator.inputMode.controllerInput()
+        await harness.pause(300)
+        await harness.send(.left)
+        for _ in 0..<6 where store.heldFocus != .notifications {
+            await harness.send(.down)
+        }
+        #expect(store.heldFocus == .notifications)
+        await harness.send(.confirm)
+        await waitUntil(harness) {
+            store.alerts.panel == .open
+        }
+        await harness.pause(500)
+        let popover = NSApp.windows
+            .first { $0 !== harness.window && $0.isVisible && $0.parent === harness.window }
+            ?? NSApp.windows
+            .first {
+                $0 !== harness.window && $0.isVisible && NSStringFromClass(type(of: $0)).contains("Popover")
+            }
+        guard let popover else {
+            Issue.record("The Notifications panel did not open")
+            return
+        }
+        for command in [MenuCommand.down, .down, .down, .confirm] {
+            harness.perform([command], in: popover)
+            await harness.pause(200)
+        }
+        await waitUntil(harness) {
+            store.alerts.panel == .closed
+        }
+        await harness.pause(600)
+        #expect(store.alerts.homeJoin.phase.isPending)
+        guard case .startConsoleToJoin(let console, .local, _) = requests.value.last else {
+            Issue.record("Join did not ask for Remote Play to the console: \(requests.value)")
+            return
+        }
+        #expect(console.name == "Den")
+        #expect(!popover.isVisible)
+        #expect(testNavigator.hasControlFocus(in: harness.window))
+        #expect(store.heldFocus == .notifications)
     }
 }

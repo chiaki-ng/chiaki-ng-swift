@@ -469,6 +469,11 @@ public struct RootFeature {
                     RootLaunchObserver.observe(.stream(activity), state: &state)
                 }
             })
+            .onChange(of: { RootStreamReducer.homeJoinStream($0) }, { _, stream in
+                Reduce { _, _ in
+                    .send(.library(.alerts(.streamChanged(stream))))
+                }
+            })
     }
 
     @ReducerBuilder<State, Action>

@@ -91,31 +91,6 @@ public enum AlertsPanel: Equatable, Sendable {
         }
     }
 
-    /// Where having a home PS5 join a party or a game session stands.
-    public enum HomeJoin: Equatable, Sendable {
-        /// No join has been asked for.
-        case idle
-
-        /// The operation with this id has the console join the party or game session.
-        case joining(session: String, console: HardwareID, operation: UUID)
-
-        /// The console reported that it joined the session.
-        case joined(session: String, console: HardwareID)
-
-        /// The console could not join the session.
-        case failed(session: String, console: HardwareID, CloudInvitationFailure)
-
-        /// The session the join is about, or `nil` when idle.
-        public var session: String? {
-            switch self {
-            case .idle:
-                nil
-            case .joining(let session, _, _), .joined(let session, _), .failed(let session, _, _):
-                session
-            }
-        }
-    }
-
     /// Where clearing the list stands.
     public enum Clearing: Equatable, Sendable {
         /// Nothing is being cleared.
@@ -240,8 +215,8 @@ public enum AlertsPanel: Equatable, Sendable {
         /// Where clearing the list stands.
         public var clearing = Clearing.idle
 
-        /// Where the latest party join on a home PS5 stands.
-        public var homeJoin = HomeJoin.idle
+        /// Where the latest party or game join on a home PS5 stands, and what the app's stream is doing.
+        public var homeJoin = HomeJoinMachine()
 
         /// The party voice chat this device is in or joining.
         public var voice = PartyVoiceMachine()
@@ -354,6 +329,12 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The home PS5 join started by an operation finished, with why it failed or `nil`.
         case homeJoinFinished(UUID, CloudInvitationFailure?)
 
+        /// The app would not start the Remote Play stream a home PS5 join started by an operation asked for.
+        case homeJoinStreamRefused(UUID)
+
+        /// The app's stream changed, so a home PS5 join waiting for it may go ahead or be dropped.
+        case streamChanged(HomeJoinMachine.Stream)
+
         /// The person asked to join a party's voice chat on this device.
         case joinVoice(String)
 
@@ -427,6 +408,11 @@ public enum AlertsPanel: Equatable, Sendable {
         case playOn(HardwareID)
         /// The person wants to start this invitation's game in the cloud and join the invitation once it plays.
         case playInCloud(CloudGameInvitation)
+        /// A home PS5 join started by an operation needs Remote Play to this console, started as Play on starts it;
+        /// the join is sent once the stream plays.
+        case startStreamToJoin(HardwareID, operation: UUID)
+        /// A home PS5 join ended, with why it failed or `nil`, for the player to be told during the stream.
+        case homeJoinEnded(HomeJoinMachine.Target, CloudInvitationFailure?)
     }
 
     /// Cancellation identifiers for the alerts' long-running work.
@@ -440,7 +426,7 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The latest clear.
         case clearing
 
-        /// The latest party join.
+        /// The latest home PS5 join command.
         case homeJoin
 
         /// The party voice chat.
@@ -555,9 +541,9 @@ public enum AlertsPanel: Equatable, Sendable {
                 }
                 return .none
             case let .joinParty(session, console):
-                return joinOnHome(session, on: console, game: false, state: &state)
+                return joinOnHome(.party(session, on: console), state: &state)
             case let .joinGame(session, console):
-                return joinOnHome(session, on: console, game: true, state: &state)
+                return joinOnHome(.game(session, on: console), state: &state)
             case .playOn(let console):
                 return .send(.delegate(.playOn(console)))
             case .playInCloud(let id):
@@ -567,15 +553,11 @@ public enum AlertsPanel: Equatable, Sendable {
                 }
                 return .send(.delegate(.playInCloud(invitation)))
             case let .homeJoinFinished(operation, failure):
-                guard case .joining(let session, let console, operation) = state.homeJoin else {
-                    return .none
-                }
-                guard let failure else {
-                    state.homeJoin = .joined(session: session, console: console)
-                    return note("Alerts: a home PS5 joined the party")
-                }
-                state.homeJoin = .failed(session: session, console: console, failure)
-                return note("Alerts: the party join failed: \(failure)")
+                return homeJoin(.finished(operation, failure), state: &state)
+            case .homeJoinStreamRefused(let operation):
+                return homeJoin(.streamRefused(operation), state: &state)
+            case .streamChanged(let stream):
+                return homeJoin(.streamChanged(stream), state: &state)
             case .joinVoice(let session):
                 return enterVoice(.join(uuid(), partyID: session), state: &state)
             case .startParty:
@@ -754,7 +736,7 @@ public enum AlertsPanel: Equatable, Sendable {
         state.gate = PSNAlertGate()
         state.listing = .idle
         state.clearing = .idle
-        state.homeJoin = .idle
+        _ = state.homeJoin.handle(.reset)
         state.destination = nil
         state.dropped = []
         state.foldedNotificationIDs = []
@@ -1005,38 +987,89 @@ public enum AlertsPanel: Equatable, Sendable {
         .cancellable(id: CancelID.listing, cancelInFlight: true)
     }
 
-    private func joinOnHome(
-        _ session: String,
-        on console: HardwareID,
-        game: Bool,
-        state: inout State
-    ) -> Effect<Action> {
+    private func joinOnHome(_ target: HomeJoinMachine.Target, state: inout State) -> Effect<Action> {
+        guard state.watch.profile != nil else {
+            return .none
+        }
+        return homeJoin(.join(target, operation: uuid()), state: &state)
+    }
+
+    private func homeJoin(_ event: HomeJoinMachine.Event, state: inout State) -> Effect<Action> {
+        let before = state.homeJoin.phase
+        let commands = state.homeJoin.handle(event)
+        let dropped: Effect<Action> = before.isPending && state.homeJoin.phase == .idle && commands.isEmpty
+            ? note("Alerts: the home PS5 join was dropped because its stream did not play")
+            : .none
         guard let profile = state.watch.profile else {
-            return .none
+            return dropped
         }
-        if case .joining(session, console, _) = state.homeJoin {
-            return .none
-        }
-        let operation = uuid()
-        state.homeJoin = .joining(session: session, console: console, operation: operation)
-        return .merge(
-            note(game
-                ? "Alerts: asking a home PS5 to join a game"
-                : "Alerts: asking a home PS5 to join a party"),
-            .run { [client] send in
-                do throws(CloudInvitationFailure) {
-                    if game {
-                        try await client.joinOn(profile, session, console)
-                    } else {
-                        try await client.joinParty(profile, session, console)
+        return .merge([dropped] + commands.map { command in
+            switch command {
+            case let .startStream(operation, console):
+                Effect.merge(
+                    note("Alerts: starting Remote Play to a home PS5 to join"),
+                    .send(.delegate(.startStreamToJoin(console, operation: operation)))
+                )
+            case let .send(operation, target):
+                Effect.merge(
+                    note(target.kind == .game
+                        ? "Alerts: asking a home PS5 to join a game"
+                        : "Alerts: asking a home PS5 to join a party"),
+                    .run { [client] send in
+                        do throws(CloudInvitationFailure) {
+                            switch target.kind {
+                            case .game:
+                                try await client.joinOn(profile, target.session, target.console)
+                            case .party:
+                                try await client.joinParty(profile, target.session, target.console)
+                            }
+                            await send(.homeJoinFinished(operation, nil))
+                        } catch {
+                            await send(.homeJoinFinished(operation, error))
+                        }
                     }
-                    await send(.homeJoinFinished(operation, nil))
-                } catch {
-                    await send(.homeJoinFinished(operation, error))
-                }
+                    .cancellable(id: CancelID.homeJoin, cancelInFlight: true)
+                )
+            case .cancel:
+                Effect.cancel(id: CancelID.homeJoin)
+            case let .report(target, failure):
+                Effect.merge(
+                    note(failure.map { "Alerts: the home PS5 join failed: \($0)" }
+                        ?? (target.kind == .game
+                            ? "Alerts: a home PS5 joined the game"
+                            : "Alerts: a home PS5 joined the party")),
+                    .send(.delegate(.homeJoinEnded(target, failure)))
+                )
             }
-            .cancellable(id: CancelID.homeJoin, cancelInFlight: true)
+        })
+    }
+
+    /// The notice that tells the player during a stream how a home PS5 join ended.
+    ///
+    /// - Parameters:
+    ///   - target: The join.
+    ///   - failure: Why it failed, or `nil` when the console joined.
+    ///   - consoles: The consoles offered, for the console's name.
+    /// - Returns: The notice.
+    public static func notice(
+        for target: HomeJoinMachine.Target,
+        failure: CloudInvitationFailure?,
+        consoles: [PartyConsole]
+    ) -> CloudSystemNotice {
+        let game = target.kind == .game
+        guard let failure else {
+            let name = consoles.first { $0.hardwareID == target.console }?.name ?? "Your PS5"
+            return CloudSystemNotice(kind: .consoleJoined, title: game
+                ? "\(name) joined the game"
+                : "\(name) joined the party")
+        }
+        let line = PSNAlertsPanel.joinNote(
+            .failed(target, failure),
+            session: target.session,
+            game: game,
+            consoles: consoles
         )
+        return CloudSystemNotice(kind: .invitationJoinFailed, title: line ?? "")
     }
 
     /// The entry a listed invitation becomes: a game invitation, or a party keyed as its pushes are.

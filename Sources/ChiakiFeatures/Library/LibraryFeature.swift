@@ -136,6 +136,26 @@ import MenuFocus
             })
         }
 
+        /// The paired console with this hardware id and the route Play on streams it over: at home when it is
+        /// nearby or discovery has not looked long enough to say, and over the internet otherwise.
+        ///
+        /// - Parameter hardwareID: The console's hardware id.
+        /// - Returns: The console and route, or `nil` when no console of the selected account has that id.
+        public func playOn(_ hardwareID: HardwareID) -> (RegistrationFlow.ConsoleTarget, PlaybackRoute)? {
+            guard let console = linkedConsoles.first(where: {
+                $0.hardwareID.flatMap(HardwareID.init(hex:)) == hardwareID
+            }) else {
+                return nil
+            }
+            let presence = ConsolePresence.of(console, in: discovery.snapshot, searched: discovery.hasSearched)
+            return (
+                console,
+                presence == .notNearby
+                    ? .remote
+                    : .local
+            )
+        }
+
         /// Whether the cloud section cannot be shown for the selected account.
         public var cloudUnavailable: Bool {
             !selectedProfile.permits(.cloud) || cloudStatus.unavailable(for: selectedAccount)
@@ -722,23 +742,27 @@ private struct LibraryFocusRelay: Reducer {
                     .send(.cloudLibrary(.checkAndPlay(request)))
                 )
             case .alerts(.delegate(.playOn(let hardwareID))):
-                guard let console = state.linkedConsoles.first(where: {
-                    $0.hardwareID.flatMap(HardwareID.init(hex:)) == hardwareID
-                }) else {
+                guard case let (console, route)? = state.playOn(hardwareID) else {
                     return .none
                 }
-                let presence = ConsolePresence.of(
-                    console,
-                    in: state.discovery.snapshot,
-                    searched: state.discovery.hasSearched
-                )
-                let route: PlaybackRoute = presence == .notNearby
-                    ? .remote
-                    : .local
                 return .merge(
                     .send(.alertsPanelClosed),
                     .send(.requested(.startConsole(console, route)))
                 )
+            case let .alerts(.delegate(.startStreamToJoin(hardwareID, operation))):
+                guard case let (console, route)? = state.playOn(hardwareID) else {
+                    return .send(.alerts(.homeJoinStreamRefused(operation)))
+                }
+                return .merge(
+                    .send(.alertsPanelClosed),
+                    .send(.requested(.startConsoleToJoin(console, route, join: operation)))
+                )
+            case let .alerts(.delegate(.homeJoinEnded(target, failure))):
+                return .send(.delegate(.showAlert(PSNAlertsFeature.notice(
+                    for: target,
+                    failure: failure,
+                    consoles: state.partyConsoles
+                ))))
             default:
                 return .none
             }

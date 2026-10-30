@@ -150,6 +150,8 @@ private struct CloudToastCard: View {
             "message.fill"
         case .invitationJoinFailed:
             "person.crop.circle.badge.exclamationmark"
+        case .consoleJoined:
+            "person.crop.circle.badge.checkmark"
         }
     }
 
@@ -158,7 +160,8 @@ private struct CloudToastCard: View {
         case .screenshotRefused, .recordingRefused, .recordingPaused, .recordingLimitReached,
              .capturesUploading, .trophyEarned(.bronze), .trialTimeLeft, .invitationJoinFailed:
             .white
-        case .screenshotSaved, .recordingSaved, .recordingResumed, .trophyEarned, .invitation, .message:
+        case .screenshotSaved, .recordingSaved, .recordingResumed, .trophyEarned, .invitation, .message,
+             .consoleJoined:
             .black.opacity(0.8)
         }
     }
@@ -171,7 +174,7 @@ private struct CloudToastCard: View {
             .orange
         case .recordingPaused, .recordingLimitReached, .capturesUploading:
             Palette.slate
-        case .screenshotSaved, .recordingSaved, .recordingResumed, .invitation, .message:
+        case .screenshotSaved, .recordingSaved, .recordingResumed, .invitation, .message, .consoleJoined:
             Palette.accent
         }
     }

@@ -315,6 +315,13 @@ private func party(_ id: String, from inviter: String = "Host") -> CloudGameInvi
 
 private let den = HardwareID(hex: "0123456789AB")!
 
+private func waitingOperation(_ state: PSNAlertsFeature.State) -> UUID? {
+    guard case .awaitingStream(_, let operation) = state.homeJoin.phase else {
+        return nil
+    }
+    return operation
+}
+
 @MainActor @Test func aListedPartyJoinsItsPushedEntryAndIsCleared() async {
     let pushes = Pushes()
     let dismissed = LockIsolated<[String]>([])
@@ -344,37 +351,111 @@ private let den = HardwareID(hex: "0123456789AB")!
     await store.send(.watch(nil))
 }
 
-@MainActor @Test func aHomePS5JoinsAPartyAndAStaleAnswerIsIgnored() async {
+@MainActor @Test func aHomePS5JoinsAPartyOnceItsStreamPlaysAndAStaleAnswerIsIgnored() async throws {
     let parties = LockIsolated<[String]>([])
     let store = store(pushes: Pushes(), posted: Posted(), parties: parties)
     await store.send(.joinParty("p-1", den))
-    #expect(store.state.homeJoin == .idle)
+    #expect(store.state.homeJoin.phase == .idle)
     await store.send(.watch(profile))
     await store.send(.joinParty("p-1", den))
+    let operation = try #require(waitingOperation(store.state))
+    #expect(store.state.homeJoin.phase == .awaitingStream(.party("p-1", on: den), operation: operation))
+    await store.receive(.delegate(.startStreamToJoin(den, operation: operation)))
+    await store.send(.joinParty("p-1", den))
+    await store.send(.streamChanged(.connecting(den)))
+    #expect(parties.value.isEmpty)
+    await store.send(.streamChanged(.playing(den)))
     await store.receive(\.homeJoinFinished)
-    #expect(store.state.homeJoin == .joined(session: "p-1", console: den))
+    #expect(store.state.homeJoin.phase == .joined(.party("p-1", on: den)))
+    await store.receive(.delegate(.homeJoinEnded(.party("p-1", on: den), nil)))
     await store.send(.homeJoinFinished(UUID(99), .failed))
-    #expect(store.state.homeJoin == .joined(session: "p-1", console: den))
+    #expect(store.state.homeJoin.phase == .joined(.party("p-1", on: den)))
     #expect(parties.value == ["p-1 on 0123456789ab"])
     #expect(PSNAlertsPanel.joinNote(
-        store.state.homeJoin,
+        store.state.homeJoin.phase,
         session: "p-1",
         game: false,
         consoles: [PSNAlertsFeature.PartyConsole(hardwareID: den, name: "Den")]
     ).map { String(localized: $0) }?.hasPrefix("Den joined the party") == true)
-    #expect(PSNAlertsPanel.joinNote(store.state.homeJoin, session: "p-2", game: false, consoles: []) == nil)
+    #expect(PSNAlertsPanel.joinNote(store.state.homeJoin.phase, session: "p-2", game: false, consoles: []) == nil)
     await store.send(.watch(nil))
-    #expect(store.state.homeJoin == .idle)
+    #expect(store.state.homeJoin.phase == .idle)
+    #expect(store.state.homeJoin.stream == .playing(den))
 }
 
 @MainActor @Test func aFailedPartyJoinSaysWhy() async {
     let store = store(pushes: Pushes(), posted: Posted(), partyFailure: .timedOut)
     await store.send(.watch(profile))
+    await store.send(.streamChanged(.playing(den)))
     await store.send(.joinParty("p-1", den))
     await store.receive(\.homeJoinFinished)
-    #expect(store.state.homeJoin == .failed(session: "p-1", console: den, .timedOut))
-    #expect(PSNAlertsPanel.joinNote(store.state.homeJoin, session: "p-1", game: false, consoles: [])
+    #expect(store.state.homeJoin.phase == .failed(.party("p-1", on: den), .timedOut))
+    await store.receive(.delegate(.homeJoinEnded(.party("p-1", on: den), .timedOut)))
+    #expect(PSNAlertsPanel.joinNote(store.state.homeJoin.phase, session: "p-1", game: false, consoles: [])
         .map { String(localized: $0) } == "Your PS5 didn't answer in time. Try again.")
+    await store.send(.watch(nil))
+}
+
+@MainActor @Test func aHomeJoinIsDroppedWhenItsStreamEndsOrIsRefusedBeforeItPlays() async throws {
+    let parties = LockIsolated<[String]>([])
+    let games = LockIsolated<[String]>([])
+    let store = store(pushes: Pushes(), posted: Posted(), parties: parties)
+    store.dependencies.streamSession.joinOn = { _, session, _ throws(CloudInvitationFailure) in
+        games.withValue {
+            $0.append(session)
+        }
+    }
+    await store.send(.watch(profile))
+    await store.send(.joinGame("g-1", den))
+    await store.send(.streamChanged(.connecting(den)))
+    await store.send(.streamChanged(.idle))
+    #expect(store.state.homeJoin.phase == .idle)
+    await store.send(.joinParty("p-1", den))
+    await store.send(.streamChanged(.connecting(den)))
+    await store.send(.streamChanged(.closing))
+    #expect(store.state.homeJoin.phase == .idle)
+    await store.send(.streamChanged(.idle))
+    await store.send(.joinParty("p-2", den))
+    let refused = try #require(waitingOperation(store.state))
+    #expect(store.state.homeJoin.phase == .awaitingStream(.party("p-2", on: den), operation: refused))
+    await store.send(.homeJoinStreamRefused(UUID(99)))
+    #expect(store.state.homeJoin.phase.isPending)
+    await store.send(.homeJoinStreamRefused(refused))
+    #expect(store.state.homeJoin.phase == .idle)
+    await store.send(.streamChanged(.playing(den)))
+    #expect(parties.value.isEmpty)
+    #expect(games.value.isEmpty)
+    await store.send(.watch(nil))
+}
+
+@MainActor @Test func aHomeJoinGoesOutAtOnceOnlyWhileRemotePlayToThatConsolePlays() async throws {
+    let attic = HardwareID(hex: "ba9876543210")!
+    let games = LockIsolated<[String]>([])
+    let store = store(pushes: Pushes(), posted: Posted())
+    store.dependencies.streamSession.joinOn = { _, session, _ throws(CloudInvitationFailure) in
+        games.withValue {
+            $0.append(session)
+        }
+    }
+    await store.send(.watch(profile))
+    await store.send(.streamChanged(.connecting(den)))
+    await store.send(.streamChanged(.playing(den)))
+    await store.send(.joinGame("g-1", den))
+    await store.receive(\.homeJoinFinished)
+    await store.receive(.delegate(.homeJoinEnded(.game("g-1", on: den), nil)))
+    #expect(games.value == ["g-1"])
+    await store.send(.joinGame("g-2", attic))
+    let other = try #require(waitingOperation(store.state))
+    await store.receive(.delegate(.startStreamToJoin(attic, operation: other)))
+    #expect(store.state.homeJoin.phase == .awaitingStream(.game("g-2", on: attic), operation: other))
+    await store.send(.homeJoinStreamRefused(other))
+    await store.send(.streamChanged(.playing(nil)))
+    await store.send(.joinGame("g-3", den))
+    let third = try #require(waitingOperation(store.state))
+    await store.receive(.delegate(.startStreamToJoin(den, operation: third)))
+    await store.send(.streamChanged(.idle))
+    #expect(store.state.homeJoin.phase == .idle)
+    #expect(games.value == ["g-1"])
     await store.send(.watch(nil))
 }
 
@@ -440,11 +521,13 @@ private let den = HardwareID(hex: "0123456789AB")!
         }
     }
     await store.send(.watch(profile))
+    await store.send(.streamChanged(.playing(den)))
     await store.send(.joinParty("p-1", den))
     await store.send(.joinParty("p-1", den))
+    await store.send(.streamChanged(.playing(attic)))
     await store.send(.joinParty("p-1", attic))
     await store.receive(\.homeJoinFinished)
-    #expect(store.state.homeJoin == .joined(session: "p-1", console: attic))
+    #expect(store.state.homeJoin.phase == .joined(.party("p-1", on: attic)))
     #expect(parties.value.last == "p-1 on ba9876543210")
     #expect(parties.value.filter { $0.hasSuffix("0123456789ab") }.count <= 1)
     await store.send(.watch(nil))

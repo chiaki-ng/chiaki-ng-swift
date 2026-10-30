@@ -265,6 +265,16 @@ struct RootNavigationReducer: Reducer {
                 reduce(.selectConsole(console), state: &state),
                 reduce(.play(route), state: &state)
             )
+        case let .startConsoleToJoin(console, route, join):
+            let fromLibrary = state.route == .library
+            let start = Effect<Action>.concatenate(
+                reduce(.selectConsole(console), state: &state),
+                reduce(.play(route), state: &state)
+            )
+            guard fromLibrary, state.route == .stream else {
+                return .merge(start, .send(.library(.alerts(.homeJoinStreamRefused(join)))))
+            }
+            return start
         case .editConsole(let draft):
             return reduce(.editConsole(draft), state: &state)
         case .deleteConsole(let id):

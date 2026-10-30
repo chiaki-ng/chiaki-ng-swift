@@ -191,3 +191,48 @@ import Testing
     #expect(store.state.cloudLibrary.launchChecks?.request.joining == invitation)
     await store.skipInFlightEffects(strict: false)
 }
+
+@MainActor @Test func joiningOnAHomePS5StartsRemotePlayToItAsPlayOnDoesAndTellsTheStreamHowItEnded() async {
+    let account = UUID()
+    let den = RegistrationFlow.ConsoleTarget(
+        address: "192.168.1.20",
+        kind: .ps5,
+        id: UUID(),
+        name: "Den",
+        hardwareID: "0123456789ab"
+    )
+    let denID = HardwareID(hex: "0123456789ab")!
+    @Shared(.accounts) var accounts
+    @Shared(.selectedAccount) var selected
+    @Shared(.consoleCatalog) var catalog
+    $accounts.withLock {
+        $0 = [.init(id: account, name: "PSN", kind: .npsso, accountID: nil)]
+    }
+    $selected.withLock {
+        $0 = account
+    }
+    $catalog.withLock {
+        $0 = [RegistrationFlow.Registration(profileID: account, console: den)]
+    }
+    var state = LibraryFeature.State(section: .consoles)
+    state.alerts.panel = .open
+    let store = TestStore(initialState: state) {
+        LibraryFeature()
+    }
+    store.exhaustivity = .off
+    let join = UUID(7)
+    await store.send(.alerts(.delegate(.startStreamToJoin(denID, operation: join))))
+    await store.receive(.alertsPanelClosed)
+    #expect(store.state.focusRequest == .stop(.notifications))
+    await store.receive(.requested(.startConsoleToJoin(den, .local, join: join)))
+    await store.receive(.delegate(.requested(.startConsoleToJoin(den, .local, join: join))))
+    await store.send(.alerts(.delegate(.startStreamToJoin(HardwareID(hex: "ba9876543210")!, operation: join))))
+    await store.receive(.alerts(.homeJoinStreamRefused(join)))
+    await store.send(.alerts(.delegate(.homeJoinEnded(.party("p-1", on: denID), nil))))
+    await store.receive(.delegate(.showAlert(CloudSystemNotice(kind: .consoleJoined, title: "Den joined the party"))))
+    await store.send(.alerts(.delegate(.homeJoinEnded(.game("g-1", on: denID), .timedOut))))
+    await store.receive(.delegate(.showAlert(CloudSystemNotice(
+        kind: .invitationJoinFailed,
+        title: "Den didn't answer in time. Try again."
+    ))))
+}
