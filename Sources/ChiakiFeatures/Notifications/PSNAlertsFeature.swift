@@ -607,7 +607,11 @@ public enum AlertsPanel: Equatable, Sendable {
             case .toggleVoiceMember(let member):
                 return voice(.toggleMemberMute(member), state: &state)
             case .chooseVoiceChannel(let channel):
-                return voice(.choose(channel), state: &state)
+                let shown = state.voice.voiceChannel
+                return .merge(
+                    note("Alerts: voice chat switch pressed on \(shown.name) chat, asking for \(channel.name) chat"),
+                    voice(.choose(channel), state: &state)
+                )
             case .dismissVoice:
                 return voice(.dismiss, state: &state)
             case let .voicePermission(visit, granted):
