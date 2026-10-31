@@ -378,10 +378,10 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
 
     let visit = UUID()
     #expect(PSNAlertsPanel.controlRows(.live(visit, party: .existing("p"), liveStatus)) == [
-        [.memberMute("42")], [.voiceMute, .voiceChannel, .voiceLeave, .voiceInvite]
+        [.memberMute("42")], [.voiceMute, .voiceLeave, .voiceInvite], [.voiceChannel]
     ])
     #expect(PSNAlertsPanel.controlRows(.joining(visit, party: .existing("p"), liveStatus)) == [
-        [.voiceMute, .voiceChannel, .voiceLeave]
+        [.voiceMute, .voiceLeave], [.voiceChannel]
     ])
     let three: [[PSNAlertsPanel.Focus]] = [
         [.memberMute("42")], [.memberMute("43")], [.memberMute("44")], [.voiceMute, .voiceLeave, .voiceInvite]

@@ -306,8 +306,8 @@ private func invitation() -> CloudGameInvitation {
         .voiceLeave,
         .voiceInvite
     ])
-    #expect(PSNAlertsPanel.controlRows(store.state.library.alerts.voice.phase).joined()
-        .compactMap(StreamMenuVoiceChatControls.control(for:)) == voiceChatControls(store))
+    #expect(Set(PSNAlertsPanel.controlRows(store.state.library.alerts.voice.phase).joined()
+        .compactMap(StreamMenuVoiceChatControls.control(for:))) == Set(voiceChatControls(store)))
     await store.send(.library(.alerts(.toggleVoiceMute)))
     #expect(calls.voiceMuted.value == [true])
     await store.send(.library(.alerts(.toggleVoiceMember("2"))))

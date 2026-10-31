@@ -419,7 +419,7 @@ extension MenuFocusTests {
         }
         #expect(mutes.value == [true])
         #expect(left.value == 0)
-        await harness.send([.right, .right, .confirm])
+        await harness.send([.right, .confirm])
         await waitUntil(harness) {
             left.value == 1
         }
@@ -1138,7 +1138,7 @@ extension MenuFocusTests {
 }
 
 extension MenuFocusTests {
-    @Test func theVoiceChatSwitchSitsBetweenMuteAndLeaveAndFlipsTheChannel() async {
+    @Test func theVoiceChatSwitchSitsBelowMuteOnItsOwnRowAndFlipsTheChannel() async {
         let left = LockIsolated(0)
         let mutes = LockIsolated<[Bool]>([])
         let store = voicePanel(left: left, mutes: mutes)
@@ -1157,7 +1157,7 @@ extension MenuFocusTests {
             store.voice.phase.status?.stage == .live
         }
         await harness.pause(300)
-        await harness.send([.right, .confirm])
+        await harness.send([.down, .confirm])
         await waitUntil(harness) {
             mutes.value == [true]
         }
@@ -1168,7 +1168,7 @@ extension MenuFocusTests {
             store.voice.voiceChannel == .party
         }
         #expect(store.voice.voiceChannel == .party)
-        await harness.send([.right, .confirm])
+        await harness.send([.up, .right, .confirm])
         await waitUntil(harness) {
             left.value == 1
         }
