@@ -598,7 +598,12 @@ public enum AlertsPanel: Equatable, Sendable {
             case .muteVoice(let muted):
                 return voice(.mute(muted), state: &state)
             case .toggleVoiceMute:
-                return voice(.toggleMute, state: &state)
+                let shown = state.voice.ownMicrophoneMuted
+                return .merge(
+                    note("Alerts: voice chat Mute pressed on \(state.voice.voiceChannel.name) chat while "
+                        + (shown ? "muted" : "unmuted")),
+                    voice(.toggleMute, state: &state)
+                )
             case .toggleVoiceMember(let member):
                 return voice(.toggleMemberMute(member), state: &state)
             case .chooseVoiceChannel(let channel):
