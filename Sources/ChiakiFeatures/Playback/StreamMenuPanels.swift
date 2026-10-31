@@ -18,6 +18,8 @@ public enum StreamMenuPanel: String, CaseIterable, Sendable {
     case statistics = "Statistics"
     /// Couch co-op seats and Kakusan guests.
     case players = "Players"
+    /// The party voice chat on this device, while it joins or is live.
+    case voiceChat = "Voice chat"
     /// Game invitations friends sent to the game being streamed, during a PS5 cloud or PS Now stream.
     case invitations = "Invitations"
     /// The trophies of the game being streamed, during a PS5 cloud or PS Now stream.
@@ -64,6 +66,8 @@ public enum StreamMenuPanel: String, CaseIterable, Sendable {
             "chart.xyaxis.line"
         case .players:
             "person.2"
+        case .voiceChat:
+            "headphones"
         case .invitations:
             "envelope"
         case .trophies:
@@ -122,8 +126,6 @@ enum StreamMenuControl: Hashable {
     case soundAudio3D
     /// The spatial audio picker.
     case soundSpatial
-    /// The choice of which channel the microphone goes to while party voice runs on this device.
-    case soundVoiceChannel
     /// The microphone mute control.
     case soundMicrophone
     /// One diagnostics overlay level, identified by its raw value.
@@ -136,6 +138,19 @@ enum StreamMenuControl: Hashable {
     case videoAnalysis(String)
     /// The button that moves the HDR heatmap's brightness marker by controller.
     case measureBrightness
+    /// The Voice chat panel's Mute button for one other member, identified by account id, which mutes them for the
+    /// person only.
+    case voiceMember(String)
+    /// The Voice chat panel's Mute button, which mutes the person in the party.
+    case voiceMute
+    /// The Voice chat panel's switch between Party chat and Game chat, which picks where the microphone goes.
+    case voiceChannel
+    /// The Voice chat panel's Leave button.
+    case voiceLeave
+    /// The Voice chat panel's Invite button, which opens the friend picker.
+    case voiceInvite
+    /// The Voice chat panel's Move voice chat button, which has the home PS5 Remote Play plays join the party.
+    case voiceMove
     /// The Join button of one game invitation, identified by its session id.
     case invitationJoin(String)
     /// The button that reads the game invitations again.
@@ -268,6 +283,8 @@ struct StreamMenuPanelContent: View {
     var kakusan: StoreOf<KakusanHostFeature>?
     /// The microphone store behind the Sound panel's microphone control, when a microphone is available.
     var microphone: StoreOf<MicrophoneReducer>?
+    /// The voice chat behind the Voice chat panel, when the stream offers it.
+    var voiceChat: StreamVoiceChat?
     /// The Invitations panel's store, during a PS5 cloud or PS Now stream.
     var invitations: StoreOf<CloudInvitationsFeature>?
     /// The Trophies panel's store, during a PS5 cloud or PS Now stream.
@@ -308,6 +325,14 @@ struct StreamMenuPanelContent: View {
                 statisticsPanel
             case .players:
                 playersPanel
+            case .voiceChat:
+                if let voiceChat {
+                    StreamMenuVoiceChatControls(
+                        voiceChat: voiceChat,
+                        focus: focus,
+                        focusedControl: focusedControl
+                    )
+                }
             case .invitations:
                 if let invitations {
                     StreamMenuInvitationsControls(
@@ -739,25 +764,6 @@ private struct StreamMenuSoundControls: View {
             Text(.playbackMenuSoundSpatialAudioDetail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if let microphone, microphone.available, let channel = microphone.voiceChannel {
-                StreamMenuDropdown(
-                    title: "Voice chat",
-                    options: VoiceChannel.allCases,
-                    optionTitle: \.name,
-                    selection: Binding {
-                        channel
-                    } set: { picked in
-                        microphone.send(.chooseVoiceChannel(picked))
-                    },
-                    target: .soundVoiceChannel,
-                    focus: focus,
-                    focused: focusedControl == .soundVoiceChannel
-                )
-                Text(StreamMenuMicrophoneControl.channelNote(channel))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let microphone, microphone.available {
                 StreamMenuMicrophoneControl(
                     phase: microphone.phase,
@@ -990,19 +996,6 @@ struct StreamMenuMicrophoneControl: View {
         #else
             return .playbackMenuMicrophoneDenied
         #endif
-    }
-
-    /// Explains what Party chat or Game chat does with the microphone.
-    ///
-    /// - Parameter channel: The channel picked.
-    /// - Returns: The line.
-    static func channelNote(_ channel: VoiceChannel) -> LocalizedStringResource {
-        switch channel {
-        case .party:
-            .playbackMenuVoiceChannelParty
-        case .game:
-            .playbackMenuVoiceChannelGame
-        }
     }
 
     /// Explains that party voice holds the stream microphone, and what returns once party voice ends.

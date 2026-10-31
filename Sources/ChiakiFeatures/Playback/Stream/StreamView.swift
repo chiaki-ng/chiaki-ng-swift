@@ -23,6 +23,8 @@ struct StreamView<Starting: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The stream.
     let store: StoreOf<StreamFeature>
+    /// The voice chat on this device, which the stream menu's Voice chat panel controls while it joins or is live.
+    var voiceChat: StreamVoiceChat?
     /// What console and guest streams show while they start.
     @ViewBuilder let starting: () -> Starting
     @MenuFocusState private var focus: Focus?
@@ -253,6 +255,7 @@ extension StreamView {
                 microphone: store.offersMicrophone
                     ? store.scope(state: \.microphone, action: \.microphone)
                     : nil,
+                voiceChat: voiceChat,
                 invitations: store.scope(state: \.invitations, action: \.invitations),
                 trophies: store.scope(state: \.trophies, action: \.trophies)
             )

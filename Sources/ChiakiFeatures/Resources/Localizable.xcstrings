@@ -25713,6 +25713,23 @@
         }
       }
     },
+    "playback.invite.backToVoiceChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to voice chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回语音聊天"
+          }
+        }
+      }
+    },
     "playback.invite.finding" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26101,6 +26118,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邀请好友"
+          }
+        }
+      }
+    },
+    "playback.invite.titleParty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite friends to your party"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邀请好友加入你的派对"
           }
         }
       }
@@ -27165,13 +27199,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game under Voice chat to talk in the game. It comes back muted when you leave party voice."
+            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game chat in the Voice chat panel to talk in the game. It comes back muted when you leave party voice."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”下选择“游戏”。 离开派对语音后，麦克风将恢复为静音。"
+            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”面板中选择“游戏聊天”。 离开派对语音后，麦克风将恢复为静音。"
           }
         }
       }
@@ -27182,13 +27216,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game under Voice chat to talk in the game. It stays off after you leave party voice."
+            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game chat in the Voice chat panel to talk in the game. It stays off after you leave party voice."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”下选择“游戏”。 离开派对语音后，麦克风将保持关闭。"
+            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”面板中选择“游戏聊天”。 离开派对语音后，麦克风将保持关闭。"
           }
         }
       }
@@ -27199,13 +27233,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game under Voice chat to talk in the game. It turns on when you leave party voice."
+            "value" : "Party voice has the microphone, so the game hears nothing. Choose Game chat in the Voice chat panel to talk in the game. It turns on when you leave party voice."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”下选择“游戏”。 离开派对语音后，麦克风将打开。"
+            "value" : "派对语音正在使用麦克风，因此游戏听不到你的声音。要在游戏中说话，请在“语音聊天”面板中选择“游戏聊天”。 离开派对语音后，麦克风将打开。"
           }
         }
       }

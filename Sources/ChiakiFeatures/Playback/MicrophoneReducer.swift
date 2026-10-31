@@ -75,16 +75,6 @@ import Foundation
         case muteApplied(UUID, muted: Bool, failure: MicrophoneFailure?)
         /// Party voice on this device chose a channel, or `nil` when it ended.
         case voiceChannelChanged(VoiceChannel?)
-        /// The user picked which channel the microphone goes to while party voice runs.
-        case chooseVoiceChannel(VoiceChannel)
-        /// What the parent must act on.
-        case delegate(Delegate)
-    }
-
-    /// What the parent must act on.
-    public enum Delegate: Equatable, Sendable {
-        /// The user picked a channel, which party voice must take up.
-        case voiceChannelChosen(VoiceChannel)
     }
 
     /// Cancels the capture effect belonging to one microphone operation.
@@ -181,13 +171,6 @@ import Foundation
                 ? uuid()
                 : nil
             return perform(state.machine.handle(.claim(channel, attempt)))
-        case .chooseVoiceChannel(let channel):
-            guard state.voiceChannel != nil, channel != state.voiceChannel else {
-                return .none
-            }
-            return .send(.delegate(.voiceChannelChosen(channel)))
-        case .delegate:
-            return .none
         }
     }
 

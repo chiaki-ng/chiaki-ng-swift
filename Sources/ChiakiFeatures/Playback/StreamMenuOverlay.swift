@@ -33,6 +33,8 @@ struct StreamMenuOverlay: View {
     var kakusan: StoreOf<KakusanHostFeature>?
     /// The microphone store behind the Sound panel's microphone button and the microphone toggle shortcut.
     var microphone: StoreOf<MicrophoneReducer>?
+    /// The voice chat on this device behind the Voice chat panel, on any stream while it joins or is live.
+    var voiceChat: StreamVoiceChat?
     /// The Invitations panel's store, during a cloud stream.
     var invitations: StoreOf<CloudInvitationsFeature>?
     /// The Trophies panel's store, during a cloud stream whose game names a title id.
@@ -452,6 +454,7 @@ extension StreamMenuOverlay {
                 couch: couch,
                 kakusan: kakusan,
                 microphone: microphone,
+                voiceChat: voiceChat,
                 invitations: invitations,
                 trophies: trophies,
                 trophiesPaging: StreamTrophiesPaging(

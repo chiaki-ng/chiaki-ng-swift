@@ -63,6 +63,8 @@ extension StreamMenuOverlay {
                 return []
             }
             return StreamPlayersPanel.controls(for: couch.state, kakusan: kakusan?.state)
+        case .voiceChat:
+            return voiceChat?.controls ?? []
         case .invitations:
             guard let invitations else {
                 return []
@@ -88,9 +90,6 @@ extension StreamMenuOverlay {
         }
         controls.append(.soundSpatial)
         if microphone?.available == true {
-            if microphone?.voiceChannel != nil {
-                controls.append(.soundVoiceChannel)
-            }
             controls.append(.soundMicrophone)
         }
         return controls
@@ -108,7 +107,8 @@ extension StreamMenuOverlay {
         return controls + StreamMenuDisplayControls.controls(for: store.draft.videoFit)
     }
 
-    /// The panels shown in the tab rail. Players needs couch co-op and Colour is hidden for guests.
+    /// The panels shown in the tab rail. Players needs couch co-op, Colour is hidden for guests and Voice chat shows
+    /// while the voice chat on this device joins or is live.
     var panels: [StreamMenuPanel] {
         StreamMenuPanel.allCases.filter { item in
             switch item {
@@ -116,6 +116,8 @@ extension StreamMenuOverlay {
                 couch != nil
             case .colour, .stream:
                 store.context != .guest
+            case .voiceChat:
+                voiceChat?.shown == true
             case .invitations:
                 invitations != nil
             case .trophies:
@@ -164,9 +166,13 @@ extension StreamMenuOverlay {
 
     /// Focuses the last control of the current panel, nearest the dock, landing on the selected fit option for
     /// the fit row; the Trophies panel, whose list can be long, is entered at its first trophy instead, or at
-    /// Refresh until the trophies arrive.
+    /// Refresh until the trophies arrive, and the Voice chat panel at Mute, so a stray Confirm never leaves.
     func focusLastControl() {
         let shown = controls(in: panel)
+        if panel == .voiceChat, shown.contains(.voiceMute) {
+            focusTarget = .control(.voiceMute)
+            return
+        }
         if panel == .trophies, let first = shown.first {
             let trophy = shown.first { control in
                 if case .trophy = control {

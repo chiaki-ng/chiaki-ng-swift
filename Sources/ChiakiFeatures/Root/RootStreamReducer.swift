@@ -307,8 +307,6 @@ struct RootStreamReducer: Reducer {
         case let .couch(.delegate(.controlsCommitted(configuration))):
             state.settings.controls.adopt(configuration)
             return .none
-        case .microphone(.delegate(.voiceChannelChosen(let channel))):
-            return .send(.library(.alerts(.chooseVoiceChannel(channel))))
         default:
             return .none
         }

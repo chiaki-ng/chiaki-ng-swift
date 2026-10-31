@@ -329,21 +329,3 @@ private let session = UUID()
     #expect(probe.muted.value == [false, true])
     #expect(probe.indicated.value == [false, true])
 }
-
-@MainActor @Test func choosingAChannelAsksPartyVoiceOnlyWhileItRuns() async {
-    var state = MicrophoneReducer.State()
-    state.availability = .available(session)
-    let store = TestStore(initialState: state) {
-        MicrophoneReducer()
-    } withDependencies: {
-        $0.idleKakusanHosting()
-        $0.uuid = .incrementing
-    }
-    await store.send(.chooseVoiceChannel(.game))
-    await store.send(.voiceChannelChanged(.party)) {
-        $0.machine = MicrophoneMachine(claim: .party(own: .off))
-    }
-    await store.send(.chooseVoiceChannel(.party))
-    await store.send(.chooseVoiceChannel(.game))
-    await store.receive(.delegate(.voiceChannelChosen(.game)))
-}

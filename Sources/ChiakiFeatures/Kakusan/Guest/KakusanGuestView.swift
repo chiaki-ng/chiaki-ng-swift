@@ -16,6 +16,8 @@ struct KakusanGuestView: View {
 
     /// The guest.
     @Bindable var store: StoreOf<KakusanGuestFeature>
+    /// The voice chat on this device, which the stream menu's Voice chat panel controls while it joins or is live.
+    var voiceChat: StreamVoiceChat?
     @MenuFocusState private var chromeFocus: ChromeFocus?
 
     var body: some View {
@@ -99,7 +101,7 @@ struct KakusanGuestView: View {
         }
         .overlay {
             if playing, let menu = store.scope(state: \.streamMenu, action: \.streamMenu) {
-                StreamMenuOverlay(store: menu, stopTitle: .kakusanGuestLeaveGame)
+                StreamMenuOverlay(store: menu, stopTitle: .kakusanGuestLeaveGame, voiceChat: voiceChat)
                 StreamExitConfirmationOverlay(
                     store: menu,
                     stream: .console,

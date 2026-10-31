@@ -137,7 +137,7 @@ public struct RootView: View {
         switch store.route {
         case .stream:
             ZStack {
-                StreamView(store: store.scope(state: \.stream, action: \.stream)) {
+                StreamView(store: store.scope(state: \.stream, action: \.stream), voiceChat: voiceChat) {
                     ConsoleStartingView(store: store)
                 }
                 if store.stream.status == .idle, store.state.loadingStage != nil {
@@ -151,7 +151,7 @@ public struct RootView: View {
             AmbientBackground(quiet: false, paused: false)
                 .ignoresSafeArea()
             if let guest = store.scope(state: \.route.kakusanGuest, action: \.route.kakusanGuest) {
-                KakusanGuestView(store: guest)
+                KakusanGuestView(store: guest, voiceChat: voiceChat)
                     .transition(AppMotion.transition(reduced: reduceMotion))
             }
         case .library:
@@ -164,6 +164,13 @@ public struct RootView: View {
                 .ignoresSafeArea()
             EntryScreen(store: store, height: size.height)
         }
+    }
+
+    private var voiceChat: StreamVoiceChat {
+        StreamVoiceChat(
+            store: store.scope(state: \.library.alerts, action: \.library.alerts),
+            consoles: store.library.partyConsoles
+        )
     }
 
     private var alert: AlertState<RootFeature.Destination.Alert>? {

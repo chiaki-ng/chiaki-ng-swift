@@ -350,6 +350,11 @@ public enum AlertsPanel: Equatable, Sendable {
         /// The person asked to leave the party voice chat.
         case leaveVoice
 
+        /// The person asked, during Remote Play to this home PS5, to move this device's voice chat to it: the
+        /// console joins the party the voice chat is in, and once it has, this device leaves. Ignored unless Remote
+        /// Play to that console plays, so it never starts a stream.
+        case moveVoice(HardwareID)
+
         /// The person muted or unmuted the microphone in the party voice chat.
         case muteVoice(Bool)
 
@@ -548,6 +553,12 @@ public enum AlertsPanel: Equatable, Sendable {
                 return joinOnHome(.party(session, on: console), state: &state)
             case let .joinGame(session, console):
                 return joinOnHome(.game(session, on: console), state: &state)
+            case .moveVoice(let console):
+                guard state.homeJoin.stream == .playing(console), let party = state.voice.phase.partyID,
+                      state.voice.handsOver(toConsoleJoining: party) else {
+                    return .none
+                }
+                return joinOnHome(.party(party, on: console), state: &state)
             case .playOn(let console):
                 return .send(.delegate(.playOn(console)))
             case .playInCloud(let id):
@@ -712,6 +723,23 @@ public enum AlertsPanel: Equatable, Sendable {
                 }
             }
         })
+    }
+
+    /// The home PS5 this device's voice chat can move to during a stream: the console Remote Play plays now,
+    /// when it is one of `consoles` and the voice chat joins or is live in a party whose id is known.
+    ///
+    /// - Parameters:
+    ///   - state: The alerts.
+    ///   - consoles: The account's PS5s that can join a party.
+    /// - Returns: The console, or `nil` during a cloud or guest stream, Remote Play to any other console, or when
+    ///   no voice chat runs on this device.
+    static func voiceMoveConsole(_ state: State, among consoles: [PartyConsole]) -> PartyConsole? {
+        guard case .playing(let streamed?) = state.homeJoin.stream,
+              let party = state.voice.phase.partyID,
+              state.voice.handsOver(toConsoleJoining: party) else {
+            return nil
+        }
+        return consoles.first { $0.hardwareID == streamed }
     }
 
     /// Whether the voice chat is live, the only phase the friend picker stays open in.

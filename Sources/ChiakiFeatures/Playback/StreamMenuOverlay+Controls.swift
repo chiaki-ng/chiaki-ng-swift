@@ -176,11 +176,12 @@ extension StreamMenuOverlay {
             )
         case .pictureUpscaler:
             configuration.upscaler = cycled(configuration.upscaler, in: VideoUpscaler.allCases, by: offset)
-        case .soundVoiceChannel:
-            guard let microphone, let channel = microphone.voiceChannel else {
+        case .voiceChannel:
+            guard let voiceChat, voiceChat.shown else {
                 return false
             }
-            microphone.send(.chooseVoiceChannel(cycled(channel, in: VoiceChannel.allCases, by: offset)))
+            let channel = voiceChat.store.voice.voiceChannel
+            voiceChat.store.send(.chooseVoiceChannel(cycled(channel, in: VoiceChannel.allCases, by: offset)))
             return true
         case .trophiesFilter:
             guard let trophies else {

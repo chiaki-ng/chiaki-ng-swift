@@ -6,6 +6,7 @@ import SwiftUI
 
 /// The friend picker inside the stream menu's Invitations panel: Back, Send invitations and, when anyone may join
 /// the session, Share link, then the player's friends, online friends first, each picked or unpicked with Confirm.
+/// The Voice chat panel shows it too, to invite friends to the party, without the game session's line.
 struct InviteFriendsPicker: View {
     /// The picker's store.
     let store: StoreOf<InviteFriendsFeature>
@@ -32,10 +33,17 @@ struct InviteFriendsPicker: View {
                 ))
                 .glassControlStyle()
                 .focusBorderShape(.circle)
-                .accessibilityLabel(.playbackInviteBackLabel)
-                Text(.playbackInviteTitle).font(.title2.weight(.semibold))
+                .accessibilityLabel(invitesToParty
+                    ? .playbackInviteBackToVoiceChat
+                    : .playbackInviteBackLabel)
+                Text(invitesToParty
+                    ? .playbackInviteTitleParty
+                    : .playbackInviteTitle)
+                    .font(.title2.weight(.semibold))
             }
-            sessionLine
+            if !invitesToParty {
+                sessionLine
+            }
             FocusButton {
                 store.send(.send)
             } label: {
@@ -61,6 +69,13 @@ struct InviteFriendsPicker: View {
             }
             friends
         }
+    }
+
+    private var invitesToParty: Bool {
+        if case .party = store.target {
+            return true
+        }
+        return false
     }
 
     @ViewBuilder private var sessionLine: some View {

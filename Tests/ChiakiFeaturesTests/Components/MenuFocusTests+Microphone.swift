@@ -44,12 +44,6 @@ private func partyVoiceMicrophone(requests: LockIsolated<Int>) -> StoreOf<Microp
     state.machine = MicrophoneMachine(claim: .party(own: .off))
     return Store(initialState: state) {
         MicrophoneReducer()
-        Reduce { _, action in
-            guard case .delegate(.voiceChannelChosen(let channel)) = action else {
-                return .none
-            }
-            return .send(.voiceChannelChanged(channel))
-        }
     } withDependencies: {
         $0.uuid = .incrementing
         $0.streamSession.requestMicrophonePermission = {
@@ -170,7 +164,7 @@ extension MenuFocusTests {
         #expect(window.firstResponder === buffer)
     }
 
-    @Test func soundPanelVoiceChatChoiceSitsAboveTheMicrophoneWhilePartyVoiceRuns() async {
+    @Test func soundPanelMicrophoneSetsTheChoiceForAfterPartyVoiceWhilePartyHoldsIt() async {
         let requests = LockIsolated(0)
         let (menu, _) = microphoneStores(requests: requests)
         let microphone = partyVoiceMicrophone(requests: requests)
@@ -198,22 +192,14 @@ extension MenuFocusTests {
         }
         #expect(requests.value == 0)
         #expect(microphone.machine.own == .unmuted)
-        await harness.send([.up, .right])
-        await waitUntil(harness) {
-            requests.value == 1
-        }
-        #expect(microphone.voiceChannel == .game)
-        #expect(requests.value == 1)
-        await harness.send(.left)
-        await waitUntil(harness) {
-            microphone.voiceChannel == .party
-        }
-        #expect(microphone.voiceChannel == .party)
-        await harness.send([.down, .confirm])
+        let spatial = menu.draft.spatialAudio
+        await harness.send([.up, .down, .confirm])
         await waitUntil(harness) {
             microphone.machine.own == .muted
         }
-        #expect(requests.value == 1)
+        #expect(menu.draft.spatialAudio == spatial)
+        #expect(microphone.voiceChannel == .party)
+        #expect(requests.value == 0)
         #expect(microphone.machine.own == .muted)
     }
 }

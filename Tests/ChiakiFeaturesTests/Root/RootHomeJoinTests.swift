@@ -22,6 +22,13 @@ private let attic = RegistrationFlow.ConsoleTarget(
     name: "Attic",
     hardwareID: "ba9876543210"
 )
+private let lounge = RegistrationFlow.ConsoleTarget(
+    address: "192.0.2.7",
+    kind: .ps4,
+    id: UUID(uuidString: "00000000-0000-0000-0000-0000000000C3")!,
+    name: "Lounge",
+    hardwareID: "aabbccddeeff"
+)
 private let session = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 private let visit = UUID(uuidString: "00000000-0000-0000-0000-0000000000F0")!
 private let liveStatus = PartyVoiceStatus(stage: .live, members: [
@@ -35,6 +42,8 @@ private final class HomeJoinCalls: Sendable {
     let parties = LockIsolated<[String]>([])
     let cloudJoins = LockIsolated<[String]>([])
     let voiceLeft = LockIsolated<[UUID]>([])
+    let voiceMuted = LockIsolated<[Bool]>([])
+    let membersMuted = LockIsolated<[String]>([])
     let stream = StreamSessionCalls()
 
     func client(on base: StreamSessionClient) -> StreamSessionClient {
@@ -52,6 +61,29 @@ private final class HomeJoinCalls: Sendable {
         client.joinOnCloud = { [cloudJoins] _, joined throws(CloudInvitationFailure) in
             cloudJoins.withValue {
                 $0.append(joined)
+            }
+        }
+        client.friends = { _ throws(CloudInvitationFailure) in
+            []
+        }
+        return client
+    }
+
+    func voice(on base: PartyVoiceClient) -> PartyVoiceClient {
+        var client = base
+        client.leave = { [voiceLeft] left in
+            voiceLeft.withValue {
+                $0.append(left)
+            }
+        }
+        client.setMuted = { [voiceMuted] _, muted in
+            voiceMuted.withValue {
+                $0.append(muted)
+            }
+        }
+        client.setMemberMuted = { [membersMuted] _, member, _ in
+            membersMuted.withValue {
+                $0.append(member)
             }
         }
         return client
@@ -72,14 +104,19 @@ private func invitation() -> CloudGameInvitation {
     )
 }
 
-@MainActor private func homeStore(_ calls: HomeJoinCalls) -> TestStoreOf<RootFeature> {
+@MainActor private func homeStore(
+    _ calls: HomeJoinCalls,
+    also more: [RegistrationFlow.ConsoleTarget] = []
+) -> TestStoreOf<RootFeature> {
     @Shared(.accounts) var accounts
     @Shared(.selectedAccount) var selected
     @Shared(.consoleCatalog) var catalog
     let registrations = [
         RegistrationFlow.Registration(profileID: accountID, console: den),
         RegistrationFlow.Registration(profileID: accountID, console: attic)
-    ]
+    ] + more.map {
+        RegistrationFlow.Registration(profileID: accountID, console: $0)
+    }
     let account = RegistrationFlow.Profile(id: accountID, name: "Player", kind: .npsso, accountID: nil)
     $accounts.withLock {
         $0 = [account]
@@ -113,11 +150,7 @@ private func invitation() -> CloudGameInvitation {
             .success(ConsoleLaunchOptions())
         }
         $0.streamSession = calls.client(on: $0.streamSession)
-        $0.partyVoice.leave = { left in
-            calls.voiceLeft.withValue {
-                $0.append(left)
-            }
-        }
+        $0.partyVoice = calls.voice(on: $0.partyVoice)
     }
     store.exhaustivity = .off
     return store
@@ -247,21 +280,163 @@ private func invitation() -> CloudGameInvitation {
     await store.skipInFlightEffects(strict: false)
 }
 
-@MainActor @Test func theVoiceChannelReachesTheStreamMicrophoneAndTheStreamMenuPicksItForPartyVoice() async {
+@MainActor private func voiceChatControls(_ store: TestStoreOf<RootFeature>) -> [StreamMenuControl] {
+    StreamMenuVoiceChatControls.controls(
+        for: store.state.library.alerts,
+        consoles: store.state.library.partyConsoles
+    )
+}
+
+@MainActor private func playOnDen(_ store: TestStoreOf<RootFeature>) async throws {
+    await store.send(.view(.selectConsole(den)))
+    await store.send(.view(.play(.local)))
+    await store.receive(\.stream.startConsole)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(denID)))))
+}
+
+@MainActor @Test func theStreamMenusVoiceChatControlsReachPartyVoiceAndNotificationsShowTheSameState() async {
     let calls = HomeJoinCalls()
     let store = homeStore(calls)
+    #expect(voiceChatControls(store) == [
+        .voiceMember("2"),
+        .voiceMute,
+        .voiceChannel,
+        .voiceLeave,
+        .voiceInvite
+    ])
+    #expect(PSNAlertsPanel.controlRows(store.state.library.alerts.voice.phase).joined()
+        .compactMap(StreamMenuVoiceChatControls.control(for:)) == voiceChatControls(store))
+    await store.send(.library(.alerts(.toggleVoiceMute)))
+    #expect(calls.voiceMuted.value == [true])
+    await store.send(.library(.alerts(.toggleVoiceMember("2"))))
+    #expect(calls.membersMuted.value == ["2"])
     await store.send(.library(.alerts(.chooseVoiceChannel(.game))))
     await store.receive(.stream(.microphone(.voiceChannelChanged(.game))))
+    #expect(store.state.library.alerts.voice.voiceChannel == .game)
     #expect(store.state.stream.microphone.voiceChannel == .game)
-    await store.send(.stream(.microphone(.chooseVoiceChannel(.party))))
-    await store.receive(.stream(.microphone(.delegate(.voiceChannelChosen(.party)))))
-    await store.receive(.library(.alerts(.chooseVoiceChannel(.party))))
+    await store.send(.library(.alerts(.chooseVoiceChannel(.party))))
     await store.receive(.stream(.microphone(.voiceChannelChanged(.party))))
-    #expect(store.state.library.alerts.voice.voiceChannel == .party)
     #expect(store.state.stream.microphone.voiceChannel == .party)
+    await store.send(.library(.alerts(.inviteToVoice)))
+    #expect(store.state.library.alerts.destination?.inviteFriends?.target == .party("p-1"))
+    #expect(voiceChatControls(store).prefix(2) == [.inviteBack, .inviteSend])
+    await store.send(.library(.alerts(.destination(.dismiss))))
+    #expect(store.state.library.alerts.destination == nil)
     await store.send(.library(.alerts(.leaveVoice)))
     await store.receive(.stream(.microphone(.voiceChannelChanged(nil))))
+    #expect(calls.voiceLeft.value == [visit])
     #expect(store.state.stream.microphone.voiceChannel == nil)
+    #expect(!StreamVoiceChat.shown(store.state.library.alerts.voice.phase))
+    #expect(voiceChatControls(store).isEmpty)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func theStreamMenuMovesTheVoiceChatToTheStreamedPS5WithoutStartingAStream() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    #expect(!voiceChatControls(store).contains(.voiceMove))
+    try await playOnDen(store)
+    #expect(voiceChatControls(store).last == .voiceMove)
+    #expect(PSNAlertsFeature.voiceMoveConsole(
+        store.state.library.alerts,
+        among: store.state.library.partyConsoles
+    )?.hardwareID == denID)
+    let started = calls.stream.started.value
+    await store.send(.library(.alerts(.moveVoice(denID))))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(calls.parties.value == ["p-1"])
+    #expect(calls.stream.started.value == started)
+    #expect(calls.voiceLeft.value == [visit])
+    #expect(voiceChatControls(store).isEmpty)
+    #expect(store.state.route == .stream)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func aFailedMoveFromTheStreamMenuKeepsTheVoiceChat() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    store.dependencies.streamSession.joinParty = { _, _, _ throws(CloudInvitationFailure) in
+        throw .rejected
+    }
+    try await playOnDen(store)
+    await store.send(.library(.alerts(.moveVoice(denID))))
+    await store.receive(\.library.alerts.homeJoinFinished)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    #expect(calls.voiceLeft.value.isEmpty)
+    #expect(voiceChatControls(store).last == .voiceMove)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func theStreamMenuOffersNoMoveForAnotherConsoleOrAPS4AndAMoveThereSendsNothing(
+) async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls, also: [lounge])
+    await store.send(.view(.selectConsole(lounge)))
+    await store.send(.view(.play(.local)))
+    await store.receive(\.stream.startConsole)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    let loungeID = try #require(lounge.hardwareID.flatMap(HardwareID.init(hex:)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(loungeID)))))
+    #expect(!voiceChatControls(store).contains(.voiceMove))
+    #expect(!voiceChatControls(store).isEmpty)
+    let started = calls.stream.started.value
+    await store.send(.library(.alerts(.moveVoice(denID))))
+    #expect(store.state.library.alerts.homeJoin.phase == .idle)
+    #expect(calls.parties.value.isEmpty)
+    #expect(calls.stream.started.value == started)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@Test func theVoiceMoveIsOfferedOnlyForThePS5RemotePlayPlays() {
+    let consoles = [PSNAlertsFeature.PartyConsole(hardwareID: denID, name: "Den")]
+    var state = PSNAlertsFeature.State()
+    state.voice = PartyVoiceMachine(phase: liveVoice)
+    state.homeJoin = HomeJoinMachine(stream: .playing(denID))
+    #expect(PSNAlertsFeature.voiceMoveConsole(state, among: consoles)?.name == "Den")
+    for stream in [HomeJoinMachine.Stream.playing(nil), .connecting(denID), .idle, .closing] {
+        state.homeJoin = HomeJoinMachine(stream: stream)
+        #expect(PSNAlertsFeature.voiceMoveConsole(state, among: consoles) == nil)
+    }
+    state.homeJoin = HomeJoinMachine(stream: .playing(denID))
+    #expect(PSNAlertsFeature.voiceMoveConsole(state, among: []) == nil)
+    state.voice = PartyVoiceMachine(phase: .ended(nil, party: .existing("p-1")))
+    #expect(PSNAlertsFeature.voiceMoveConsole(state, among: consoles) == nil)
+    #expect(StreamMenuVoiceChatControls.controls(for: state, consoles: consoles).isEmpty)
+}
+
+@MainActor @Test func aCloudStreamShowsTheVoiceChatWithoutAMoveAndAMoveSendsNothing() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    let games = try CloudLibrarySnapshot.decode(Data("""
+    {"schemaVersion":11,"nativeMode":true,"settledLocale":"en-GB","resolvedStoreLang":"en",
+    "games":[{"productId":"EP0000-PPSA01234_00-GAME000000000000","name":"New","platform":"ps5",
+    "category":"owned","isOwned":true,"plusCatalog":true,"streamServiceType":"pscloud",
+    "streamIdentifier":"new"}]}
+    """.utf8))
+    let request = try CloudLaunchRequest(accountID: accountID, game: games.games[0], joining: nil)
+    await store.send(.library(.cloudLibrary(.delegate(.play(request)))))
+    await store.receive(\.stream.start)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(nil)))))
+    #expect(StreamVoiceChat.shown(store.state.library.alerts.voice.phase))
+    #expect(voiceChatControls(store) == [
+        .voiceMember("2"),
+        .voiceMute,
+        .voiceChannel,
+        .voiceLeave,
+        .voiceInvite
+    ])
+    let started = calls.stream.started.value
+    await store.send(.library(.alerts(.moveVoice(denID))))
+    #expect(store.state.library.alerts.homeJoin.phase == .idle)
+    #expect(calls.parties.value.isEmpty)
+    #expect(calls.stream.started.value == started)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
     await store.skipInFlightEffects(strict: false)
 }
 

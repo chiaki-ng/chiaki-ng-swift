@@ -31,16 +31,62 @@ extension StreamMenuOverlay {
         return true
     }
 
-    /// Closes the Invitations panel's friend picker on Back, returning focus to Invite friends.
+    /// Closes the Invitations panel's or the Voice chat panel's friend picker on Back, returning focus to the
+    /// button that opened it.
     ///
-    /// - Returns: Whether the picker was open.
+    /// - Returns: Whether a picker was open.
     func closeInvitePickerIfNeeded() -> Bool {
-        guard panelPresented, panel == .invitations, let invitations, invitations.invite != nil else {
+        guard panelPresented else {
+            return false
+        }
+        if panel == .voiceChat, let voiceChat, case .inviteFriends? = voiceChat.store.destination {
+            voiceChat.store.send(.destination(.dismiss))
+            focusTarget = .control(.voiceInvite)
+            return true
+        }
+        guard panel == .invitations, let invitations, invitations.invite != nil else {
             return false
         }
         invitations.send(.inviteClosed)
         focusTarget = .control(.invitationsInvite)
         return true
+    }
+
+    /// The Voice chat panel's controls now, or `nil` when the stream offers no voice chat.
+    var voiceChatControls: [StreamMenuControl]? {
+        voiceChat?.controls
+    }
+
+    /// Keeps focus on a control after the Voice chat panel's controls changed. When the voice chat ends, the panel
+    /// goes and the menu shows the Sound panel, with focus on its tab if it was in the Voice chat panel or on its
+    /// tab; while the voice chat runs, focus on a control that went moves as
+    /// ``StreamMenuVoiceChatControls/focus(after:from:to:)`` says.
+    ///
+    /// - Parameters:
+    ///   - old: The controls before.
+    ///   - new: The controls now.
+    func voiceChatControlsChanged(from old: [StreamMenuControl]?, to new: [StreamMenuControl]?) {
+        let controls = new ?? []
+        guard !controls.isEmpty else {
+            guard panel == .voiceChat || focusTarget == .tab(.voiceChat) else {
+                return
+            }
+            let focusedHere = focusTarget == .tab(.voiceChat)
+                || panel == .voiceChat && focusedControl != nil
+            if panel == .voiceChat {
+                store.send(.selectPanel(.sound))
+            }
+            if focusedHere {
+                focusTarget = .tab(.sound)
+            }
+            return
+        }
+        guard panel == .voiceChat, let focused = focusedControl,
+              let next = StreamMenuVoiceChatControls.focus(after: focused, from: old ?? [], to: controls)
+        else {
+            return
+        }
+        focusTarget = .control(next)
     }
 
     /// Records a new focus target so it can be restored later, along with its seat when it is a
@@ -123,6 +169,9 @@ struct StreamMenuFocusContinuity: ViewModifier {
                 if let previous, current == nil {
                     overlay.focusSeat(previous)
                 }
+            }
+            .onChange(of: overlay.voiceChatControls) { old, new in
+                overlay.voiceChatControlsChanged(from: old, to: new)
             }
             .onChange(of: overlay.hasOtherPresentation) { _, other in
                 if !other {

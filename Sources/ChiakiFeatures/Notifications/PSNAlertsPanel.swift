@@ -216,7 +216,11 @@ struct PSNAlertsPanel: View {
         }
         .onChange(of: store.voice.phase) { old, new in
             if new.visit != nil,
-               let next = Self.memberFocus(focused: focus, from: Self.controlRows(old), to: Self.controlRows(new)) {
+               let next = Self.memberFocus(
+                   focused: focus,
+                   from: Self.controlRows(old),
+                   to: Self.controlRows(new)
+               ) {
                 focus = next
                 FocusRestore.settle(next) {
                     focus
@@ -706,7 +710,12 @@ struct PSNAlertsPanel: View {
                     .focusBorderShape(.capsule)
                 }
             }
-            if let note = Self.joinNote(store.homeJoin.phase, session: session, game: game, consoles: consoles) {
+            if let note = Self.joinNote(
+                store.homeJoin.phase,
+                session: session,
+                game: game,
+                consoles: consoles
+            ) {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -826,15 +835,8 @@ struct PSNAlertsPanel: View {
                 stopButton(.voiceMute) {
                     store.send(.toggleVoiceMute)
                 } label: {
-                    Label(
-                        store.voice.ownMicrophoneMuted
-                            ? "Unmute"
-                            : "Mute",
-                        systemImage: store.voice.ownMicrophoneMuted
-                            ? "mic.slash.fill"
-                            : "mic.fill"
-                    )
-                    .font(.callout.weight(.medium))
+                    PartyVoiceControlLabel.mute(muted: store.voice.ownMicrophoneMuted).label
+                        .font(.callout.weight(.medium))
                 }
                 .focusBorderShape(.capsule)
                 .accessibilityHint(store.voice.voiceChannel == .game
@@ -845,7 +847,7 @@ struct PSNAlertsPanel: View {
                     focus = .refresh
                     store.send(.leaveVoice)
                 } label: {
-                    Label("Leave", systemImage: "phone.down.fill")
+                    PartyVoiceControlLabel.leave.label
                         .font(.callout.weight(.medium))
                 }
                 .focusBorderShape(.capsule)
@@ -855,7 +857,7 @@ struct PSNAlertsPanel: View {
                         returnFocus = .voiceInvite
                         store.send(.inviteToVoice)
                     } label: {
-                        Label("Invite", systemImage: "person.badge.plus")
+                        PartyVoiceControlLabel.invite.label
                             .font(.callout.weight(.medium))
                     }
                     .focusBorderShape(.capsule)
@@ -871,13 +873,8 @@ struct PSNAlertsPanel: View {
         stopButton(.voiceChannel) {
             store.send(.chooseVoiceChannel(Self.otherChannel(store.voice.voiceChannel)))
         } label: {
-            Label(
-                "\(store.voice.voiceChannel.name) chat",
-                systemImage: store.voice.voiceChannel == .party
-                    ? "person.2.wave.2.fill"
-                    : "gamecontroller.fill"
-            )
-            .font(.callout.weight(.medium))
+            PartyVoiceControlLabel.channel(store.voice.voiceChannel).label
+                .font(.callout.weight(.medium))
         }
         .focusBorderShape(.capsule)
         .accessibilityLabel("Voice channel")
@@ -886,7 +883,7 @@ struct PSNAlertsPanel: View {
             + (store.voice.voiceChannel == .party
                 ? "the game"
                 : "the party"))
-        .help("Switch your microphone between the party and the game")
+            .help("Switch your microphone between the party and the game")
     }
 
     /// One member's row: their state, their name, a note when they muted the person and, for another member
@@ -898,44 +895,14 @@ struct PSNAlertsPanel: View {
     /// - Returns: The row.
     private func voiceMember(_ member: PartyVoiceMember, mutable: Bool) -> some View {
         HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: member.mutedByYou
-                    ? "speaker.slash"
-                    : (member.muted
-                        ? "mic.slash"
-                        : (member.talking
-                            ? "waveform"
-                            : "person.fill")))
-                    .foregroundStyle(member.talking && !member.mutedByYou
-                        ? Palette.accent
-                        : .secondary)
-                        .frame(width: 18)
-                        .accessibilityHidden(true)
-                Text(Self.memberName(member))
-                    .font(.callout)
-                if member.mutedYou {
-                    Text("Muted you")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityValue(Self.memberState(member))
+            PartyVoiceMemberLabel(member: member)
             Spacer()
             if mutable, !member.isYou {
                 stopButton(.memberMute(member.id)) {
                     store.send(.toggleVoiceMember(member.id))
                 } label: {
-                    Label(
-                        member.mutedByYou
-                            ? "Unmute"
-                            : "Mute",
-                        systemImage: member.mutedByYou
-                            ? "speaker.slash.fill"
-                            : "speaker.wave.2.fill"
-                    )
-                    .font(.caption.weight(.medium))
+                    PartyVoiceControlLabel.member(member).label
+                        .font(.caption.weight(.medium))
                 }
                 .focusBorderShape(.capsule)
                 .accessibilityLabel(Self.memberMuteLabel(member))
@@ -983,9 +950,9 @@ struct PSNAlertsPanel: View {
             + (member.mutedByYou
                 ? ["Muted by you"]
                 : [])
-            + (member.mutedYou
-                ? ["Muted you"]
-                : []))
+                + (member.mutedYou
+                    ? ["Muted you"]
+                    : []))
             .joined(separator: ", ")
     }
 
