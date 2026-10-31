@@ -114,7 +114,13 @@ private func alerts(_ phase: PartyVoiceMachine.Phase,
     #expect(StreamMenuVoiceChatControls.focus(after: .voiceInvite, from: live, to: joining) == .voiceMute)
     #expect(StreamMenuVoiceChatControls.focus(after: .voiceMove, from: oneLeft + [.voiceMove], to: oneLeft)
         == .voiceMute)
-    #expect(StreamMenuVoiceChatControls.focus(after: .voiceInvite, from: live, to: picker) == nil)
+    #expect(StreamMenuVoiceChatControls.focus(after: .voiceInvite, from: live, to: picker) == .inviteBack)
+    #expect(StreamMenuVoiceChatControls.focus(
+        after: .inviteFriend("9"),
+        from: picker,
+        to: [.inviteBack, .inviteSend]
+    )
+        == .inviteBack)
     #expect(StreamMenuVoiceChatControls
         .focus(after: .inviteFriend("9"), from: picker, to: live) == .voiceInvite)
     #expect(StreamMenuVoiceChatControls.focus(after: .inviteSend, from: picker, to: joining) == .voiceMute)

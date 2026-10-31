@@ -352,7 +352,8 @@ public enum AlertsPanel: Equatable, Sendable {
 
         /// The person asked, during Remote Play to this home PS5, to move this device's voice chat to it: the
         /// console joins the party the voice chat is in, and once it has, this device leaves. Ignored unless Remote
-        /// Play to that console plays, so it never starts a stream.
+        /// Play to that PS5 plays, so it never starts a stream and never goes to a PS4, which the stream never
+        /// reports.
         case moveVoice(HardwareID)
 
         /// The person muted or unmuted the microphone in the party voice chat.

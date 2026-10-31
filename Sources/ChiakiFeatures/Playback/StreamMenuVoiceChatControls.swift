@@ -125,7 +125,8 @@ struct StreamMenuVoiceChatControls: View {
     /// Where focus goes when the focused control leaves the panel while the voice chat still runs, as when a member
     /// left, the voice chat dropped back to joining or the friend picker closed: a member's Mute moves as in the
     /// Notifications panel, a closed friend picker hands focus to Invite, or to Mute once Invite is gone too, and
-    /// anything else moves to Mute. Opening the friend picker leaves focus to the Invite button that opened it.
+    /// anything else moves to Mute. While the friend picker is open, focus on a control that went, such as Invite
+    /// as the picker opens or a friend no longer listed, moves to the picker's Back.
     ///
     /// - Parameters:
     ///   - focused: The focused control.
@@ -137,8 +138,11 @@ struct StreamMenuVoiceChatControls: View {
         from old: [StreamMenuControl],
         to new: [StreamMenuControl]
     ) -> StreamMenuControl? {
-        guard old.contains(focused), !new.contains(focused), !new.isEmpty, !new.contains(.inviteBack) else {
+        guard old.contains(focused), !new.contains(focused), !new.isEmpty else {
             return nil
+        }
+        if new.contains(.inviteBack) {
+            return .inviteBack
         }
         let fallback: StreamMenuControl? = new.contains(.voiceMute)
             ? .voiceMute
@@ -254,12 +258,15 @@ struct StreamMenuVoiceChatControls: View {
             ))
             .glassControlStyle()
             .controlSize(.large)
-            Text(PSNAlertsPanel.joinNote(
-                store.homeJoin.phase,
-                session: party,
-                game: false,
-                consoles: voiceChat.consoles
-            ) ?? "\(console.name) joins this party, and this Mac leaves its voice chat once it has.")
+            Text((store.homeJoin.phase.target?.console == console.hardwareID
+                    ? PSNAlertsPanel.joinNote(
+                        store.homeJoin.phase,
+                        session: party,
+                        game: false,
+                        consoles: voiceChat.consoles
+                    )
+                    : nil)
+                ?? "\(console.name) joins this party, and this Mac leaves its voice chat once it has.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

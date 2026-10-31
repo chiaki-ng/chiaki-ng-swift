@@ -294,4 +294,31 @@ extension MenuFocusTests {
         }
         #expect(menu.draft.spatialAudio.appleSpatial != spatial)
     }
+
+    @Test func streamVoiceChatPickerClosesWhenThePanelIsLeftAndFocusElsewhereStaysWhenVoiceEnds() async {
+        let calls = StreamVoiceCalls()
+        let opened = await openVoiceChatPanel(voiceAlerts(calls))
+        let harness = opened.harness
+        let alerts = opened.alerts
+        let menu = opened.menu
+        defer {
+            opened.override.restore()
+            harness.close()
+        }
+        await harness.send([.down, .down, .down, .confirm])
+        await waitUntil(harness) {
+            alerts.destination?.inviteFriends?.listed.count == 1
+        }
+        await harness.send(.next)
+        await waitUntil(harness) {
+            alerts.destination == nil
+        }
+        #expect(alerts.destination == nil)
+        #expect(menu.navigation.panel != .voiceChat)
+        let shown = menu.navigation.panel
+        alerts.send(.voiceEvent(voiceVisit, .ended(.connectionLost)))
+        await harness.pause(400)
+        #expect(menu.navigation.panel == shown)
+        #expect(calls.left.value.isEmpty)
+    }
 }

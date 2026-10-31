@@ -69,12 +69,12 @@ public struct HomeJoinMachine: Equatable, Sendable {
         /// No stream runs, or the last one failed.
         case idle
 
-        /// A stream is starting: Remote Play to the console with this hardware id, or `nil` for a cloud stream or a
-        /// console whose id is unknown.
+        /// A stream is starting: Remote Play to the PS5 with this hardware id, or `nil` for a cloud, guest or PS4
+        /// stream or a console whose id is unknown.
         case connecting(HardwareID?)
 
-        /// A stream plays: Remote Play to the console with this hardware id, or `nil` for a cloud stream or a
-        /// console whose id is unknown.
+        /// A stream plays: Remote Play to the PS5 with this hardware id, or `nil` for a cloud, guest or PS4 stream
+        /// or a console whose id is unknown.
         case playing(HardwareID?)
 
         /// A stream is closing.

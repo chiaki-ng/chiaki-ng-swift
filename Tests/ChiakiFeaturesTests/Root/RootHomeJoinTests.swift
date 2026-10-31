@@ -369,8 +369,7 @@ private func invitation() -> CloudGameInvitation {
     await store.skipInFlightEffects(strict: false)
 }
 
-@MainActor @Test func theStreamMenuOffersNoMoveForAnotherConsoleOrAPS4AndAMoveThereSendsNothing(
-) async throws {
+@MainActor @Test func aPS4StreamOffersNoMoveAndAMoveToItOrAnotherConsoleSendsNothing() async throws {
     let calls = HomeJoinCalls()
     let store = homeStore(calls, also: [lounge])
     await store.send(.view(.selectConsole(lounge)))
@@ -378,10 +377,35 @@ private func invitation() -> CloudGameInvitation {
     await store.receive(\.stream.startConsole)
     let id = try #require(store.state.stream.session.id)
     await store.send(.stream(.event(id, .firstFrame)))
-    let loungeID = try #require(lounge.hardwareID.flatMap(HardwareID.init(hex:)))
-    await store.receive(.library(.alerts(.streamChanged(.playing(loungeID)))))
+    await store.receive(.library(.alerts(.streamChanged(.playing(nil)))))
     #expect(!voiceChatControls(store).contains(.voiceMove))
     #expect(!voiceChatControls(store).isEmpty)
+    let started = calls.stream.started.value
+    let loungeID = try #require(lounge.hardwareID.flatMap(HardwareID.init(hex:)))
+    for console in [loungeID, denID] {
+        await store.send(.library(.alerts(.moveVoice(console))))
+        #expect(store.state.library.alerts.homeJoin.phase == .idle)
+    }
+    #expect(calls.parties.value.isEmpty)
+    #expect(calls.stream.started.value == started)
+    #expect(store.state.library.alerts.voice.phase == liveVoice)
+    await store.skipInFlightEffects(strict: false)
+}
+
+@MainActor @Test func remotePlayToAnotherPS5OffersTheMoveOnlyToThatPS5() async throws {
+    let calls = HomeJoinCalls()
+    let store = homeStore(calls)
+    await store.send(.view(.selectConsole(attic)))
+    await store.send(.view(.play(.local)))
+    await store.receive(\.stream.startConsole)
+    let id = try #require(store.state.stream.session.id)
+    await store.send(.stream(.event(id, .firstFrame)))
+    let atticID = try #require(attic.hardwareID.flatMap(HardwareID.init(hex:)))
+    await store.receive(.library(.alerts(.streamChanged(.playing(atticID)))))
+    #expect(PSNAlertsFeature.voiceMoveConsole(
+        store.state.library.alerts,
+        among: store.state.library.partyConsoles
+    )?.hardwareID == atticID)
     let started = calls.stream.started.value
     await store.send(.library(.alerts(.moveVoice(denID))))
     #expect(store.state.library.alerts.homeJoin.phase == .idle)
