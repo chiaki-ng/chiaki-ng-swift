@@ -38,6 +38,44 @@ import Testing
         }
     }
 
+    @Test func theEditorLoadsTheTakionVersionAndSavesTheOneChosen() async {
+        let saved = LockIsolated<ConsoleDraft?>(nil)
+        let store = store(options: .success(ConsoleLaunchOptions(takionVersion: 15))) {
+            saved.setValue($0)
+            return nil
+        }
+        let draft = draft
+        await store.send(.edit(draft)) {
+            $0.flow = .loading(operation(0), draft)
+        }
+        var loaded = draft
+        loaded.takionVersion = 15
+        await store.receive(.optionsLoaded(operation(0), .success(ConsoleLaunchOptions(takionVersion: 15)))) {
+            $0.flow = .editing(loaded)
+        }
+        loaded.takionVersion = 20
+        await store.send(.view(.setTakionVersion(20))) {
+            $0.flow = .editing(loaded)
+        }
+        await store.send(.view(.confirm)) {
+            $0.flow = .saving(operation(1), loaded)
+        }
+        await store.receive(.finished(operation(1), nil)) {
+            $0.flow = .closed
+        }
+        await store.receive(.delegate(.changed))
+        await store.receive(.delegate(.closed))
+        #expect(saved.value?.takionVersion == 20)
+    }
+
+    @Test func leftAndRightStepThroughTheTakionVersionsAndStopAtTheEnds() {
+        #expect(ConsoleEditor.takionVersion(after: 0, forward: true) == 12)
+        #expect(ConsoleEditor.takionVersion(after: 12, forward: false) == 0)
+        #expect(ConsoleEditor.takionVersion(after: 0, forward: false) == 0)
+        #expect(ConsoleEditor.takionVersion(after: 19, forward: true) == 20)
+        #expect(ConsoleEditor.takionVersion(after: 20, forward: true) == 20)
+    }
+
     @Test func theEditorLoadsTheOptionsAndSavesTheDraftWithThem() async {
         let saved = LockIsolated<ConsoleDraft?>(nil)
         let store = store(options: .success(ConsoleLaunchOptions(

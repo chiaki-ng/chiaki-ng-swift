@@ -90,6 +90,7 @@ use its types without inheriting a framework or the C++ interoperability mode.
 - ``VideoUpscaler``
 - ``ConsoleLeaveAction``
 - ``ConsolePowerSettings``
+- ``ConsoleTakionVersions``
 - ``StreamExitAction``
 - ``StreamExitOutcome``
 - ``KakusanMediaTuning``

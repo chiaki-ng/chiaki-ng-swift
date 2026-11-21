@@ -188,7 +188,14 @@ final class ConsoleStreamLauncher {
             @Dependency(\.logger) var logger
             logger.enqueue(.remoteSetupProgress(stage: stage, elapsedMilliseconds: elapsed))
         }
-        return await NativeStreamDiagnostics.run(player: player.native, relay: diagnostics) {
+        @Dependency(\.settings) var settings
+        let takion = (try? await settings.load(ConsoleTakionVersions.self))?.version(for: target.hardwareID)
+            ?? ConsoleTakionVersions.automatic
+        return await NativeStreamDiagnostics.run(
+            player: player.native,
+            relay: diagnostics,
+            consoleTakion: (takion, target.ps5)
+        ) {
             await session.run(rest: true) { done in
                 player.native.startConsole(
                     forAccount: target.accountID.data,

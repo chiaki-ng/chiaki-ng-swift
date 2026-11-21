@@ -39,7 +39,7 @@ extension ConsolesClient {
             },
             launchOptions: { console in
                 do {
-                    return try await .success(service.storage().consoleLaunch.options(of: console))
+                    return try await .success(Self.launchOptions(of: console, in: service))
                 } catch {
                     return .failure(.loadFailed)
                 }
@@ -115,18 +115,64 @@ extension ConsolesClient {
         }
     }
 
+    private static func launchOptions(
+        of console: UUID,
+        in service: AccountService
+    ) async throws -> ConsoleLaunchOptions {
+        let repositories = try await service.storage()
+        var options = try repositories.consoleLaunch.options(of: console)
+        if let hardware = try repositories.consoles.hardwareID(of: console) {
+            options.takionVersion = try repositories.settings.value(SettingKeys.consoleTakion)
+                .version(for: hardware)
+        }
+        return options
+    }
+
+    private static func saveTakionVersion(of draft: ConsoleDraft, through service: AccountService) async
+        -> ConsoleEditFailure? {
+        guard let hardware = draft.hardwareID else {
+            return nil
+        }
+        do {
+            let settings = try await service.storage().settings
+            let saved = try settings.value(SettingKeys.consoleTakion)
+            let changed = saved.setting(draft.takionVersion, forHex: hardware)
+            guard changed != saved else {
+                return nil
+            }
+            try settings.save(changed, for: SettingKeys.consoleTakion)
+        } catch {
+            return .saveFailed
+        }
+        @Dependency(\.logger) var logger
+        await logger.log(.diagnostic(.app, .info, "Console \(LogFormat.idPrefix(draft.id)) Takion version set to "
+            + (draft.takionVersion == ConsoleTakionVersions.automatic
+                ? "automatic"
+                : String(draft.takionVersion))))
+        return nil
+    }
+
     private static func save(
         _ draft: ConsoleDraft,
         through service: AccountService
     ) async -> ConsoleEditFailure? {
         let failure = await ConsoleEditTransaction.live(service).commit(draft)
-        if failure != nil {
-            @Dependency(\.logger) var logger
-            await logger.log(.consoleWarning(
-                "Saving console \(LogFormat.idPrefix(draft.id)) failed; the database and the core keep "
-                    + "the values from before the edit"
-            ))
+        if failure == nil {
+            let takion = await saveTakionVersion(of: draft, through: service)
+            if takion != nil {
+                @Dependency(\.logger) var logger
+                await logger.log(.consoleWarning(
+                    "Saving console \(LogFormat.idPrefix(draft.id))'s Takion version failed; it keeps the version "
+                        + "from before the edit"
+                ))
+            }
+            return takion
         }
+        @Dependency(\.logger) var logger
+        await logger.log(.consoleWarning(
+            "Saving console \(LogFormat.idPrefix(draft.id)) failed; the database and the core keep "
+                + "the values from before the edit"
+        ))
         return failure
     }
 

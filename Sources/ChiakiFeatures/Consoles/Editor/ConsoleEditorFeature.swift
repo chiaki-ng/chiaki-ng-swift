@@ -61,6 +61,9 @@ public struct ConsoleEditorFeature {
             /// Forgets the saved login PIN when the edit is saved.
             case forgetLoginPIN
 
+            /// Changes the Takion version the console streams with; automatic lets the build choose.
+            case setTakionVersion(UInt32)
+
             /// Asks to delete the console being edited.
             case delete
 
@@ -146,6 +149,10 @@ public struct ConsoleEditorFeature {
         case .setConnectAtLaunch(let enabled):
             state.flow.edit {
                 $0.connectAtLaunch = enabled
+            }
+        case .setTakionVersion(let version):
+            state.flow.edit {
+                $0.takionVersion = version
             }
         case .forgetLoginPIN:
             state.flow.edit {

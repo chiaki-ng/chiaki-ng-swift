@@ -6,17 +6,15 @@ import PlatformUI
 import SwiftUI
 
 /// The console editor sheet: rename the console, change its local address, set it to connect at launch,
-/// forget
-/// its saved login PIN, delete it, or save the draft.
+/// forget its saved login PIN, pick the Takion version it streams with, delete it, or save the draft.
 public struct ConsoleEditor: View {
     /// Routes controller moves to the handler this sheet registers.
     @Environment(\.menuNavigator) var navigator
     /// A controller focus stop of the editor.
     public enum Field: Hashable {
         /// The Close button, the name and address fields, the connect-at-launch toggle, the Forget PIN
-        /// button, and
-        /// the Delete, Cancel and Save buttons.
-        case close, name, address, connectAtLaunch, forgetLoginPIN, delete, cancel, save
+        /// button, the Takion version picker, and the Delete, Cancel and Save buttons.
+        case close, name, address, connectAtLaunch, forgetLoginPIN, takionVersion, delete, cancel, save
     }
     /// The focused stop.
     @MenuFocusState var focusedField: Field?
@@ -33,6 +31,8 @@ public struct ConsoleEditor: View {
     public let addressChanged: (String) -> Void
     /// Reports a change of the connect-at-launch toggle.
     public let connectAtLaunchChanged: (Bool) -> Void
+    /// Reports a change of the Takion version; automatic lets the build choose.
+    public var takionVersionChanged: (UInt32) -> Void = { _ in }
     /// Marks the saved login PIN to be forgotten on save.
     public let forgetLoginPIN: () -> Void
     /// Closes the editor without saving.
@@ -53,6 +53,7 @@ public struct ConsoleEditor: View {
                         identity
                         connections
                         launch
+                        streaming
                         details
                     }
                 }
@@ -66,6 +67,7 @@ public struct ConsoleEditor: View {
                 identity
                 connections
                 launch
+                streaming
                 details
                 actions
             }
@@ -396,11 +398,15 @@ extension ConsoleEditor {
         }
     }
 
-    /// The vertical column of stops above the button row; Forget PIN is included only while a PIN is saved.
+    /// The vertical column of stops above the button row; Forget PIN is included only while a PIN is saved,
+    /// and the Takion version only for a console whose hardware id is known.
     public var column: [Field] {
-        draft.loginPIN == .saved
+        (draft.loginPIN == .saved
             ? [.close, .name, .address, .connectAtLaunch, .forgetLoginPIN]
-            : [.close, .name, .address, .connectAtLaunch]
+            : [.close, .name, .address, .connectAtLaunch])
+            + (draft.hardwareID == nil
+                ? []
+                : [.takionVersion])
     }
 
     private func moveVertically(from current: Field, down: Bool) {
@@ -423,6 +429,10 @@ extension ConsoleEditor {
     }
 
     private func moveHorizontally(from current: Field, right: Bool) {
+        if current == .takionVersion {
+            takionVersionChanged(Self.takionVersion(after: draft.takionVersion, forward: right))
+            return
+        }
         guard let index = actionRow.firstIndex(of: current) else {
             return
         }
@@ -477,6 +487,79 @@ extension ConsoleEditor {
             }
             .padding(12)
         }
+    }
+
+    /// The Takion versions the picker offers, Automatic first.
+    static let takionVersionChoices = [ConsoleTakionVersions.automatic] + ConsoleTakionVersions.choices
+
+    /// The version Left or Right moves the picker to, stopping at either end.
+    ///
+    /// - Parameters:
+    ///   - version: The version picked now.
+    ///   - forward: Whether to move to the next version rather than the one before.
+    /// - Returns: The version to pick.
+    static func takionVersion(after version: UInt32, forward: Bool) -> UInt32 {
+        let index = takionVersionChoices.firstIndex(of: version) ?? 0
+        let next = min(max(index + (forward
+                ? 1
+                : -1), 0), takionVersionChoices.count - 1)
+        return takionVersionChoices[next]
+    }
+
+    /// The Streaming section: the Takion version this console streams with, kept by its hardware id, so it is
+    /// left out for a console never reached.
+    @ViewBuilder public var streaming: some View {
+        if draft.hardwareID != nil {
+            streamingSection
+        }
+    }
+
+    private var streamingSection: some View {
+        editorSection(.consolesEditorStreaming) {
+            VStack(alignment: .leading, spacing: 4) {
+                editorRow(.consolesEditorTakionVersion) {
+                    Picker(selection: Binding(
+                        get: { draft.takionVersion },
+                        set: { takionVersionChanged($0) }
+                    )) {
+                        ForEach(Self.takionVersionChoices, id: \.self) { version in
+                            Text(Self.takionVersionTitle(version)).tag(version)
+                        }
+                    } label: {
+                        Text(.consolesEditorTakionVersion)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .menuFocusable()
+                    .menuFocusBinding($focusedField, equals: .takionVersion)
+                    .onMenuKeyPress(keys: [.return, .space], phases: .down) { _ in
+                        let next = Self.takionVersion(after: draft.takionVersion, forward: true)
+                        takionVersionChanged(next == draft.takionVersion
+                            ? ConsoleTakionVersions.automatic
+                            : next)
+                        return .handled
+                    }
+                    .environment(\.menuItemFocused, focusedField == .takionVersion)
+                }
+                Text(.consolesEditorTakionVersionDetail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+        }
+    }
+
+    /// A Takion version as the picker names it.
+    ///
+    /// - Parameter version: The version, or automatic.
+    /// - Returns: The title.
+    static func takionVersionTitle(_ version: UInt32) -> LocalizedStringResource {
+        version == ConsoleTakionVersions.automatic
+            ? .consolesEditorTakionAutomatic
+            : .consolesEditorTakionVersionNumber(version: Int(version))
     }
 
     private var loginPINStatus: LocalizedStringResource {
@@ -534,6 +617,9 @@ public struct ConsoleEditorModal: View {
                     },
                     connectAtLaunchChanged: {
                         store.send(.view(.setConnectAtLaunch($0)))
+                    },
+                    takionVersionChanged: {
+                        store.send(.view(.setTakionVersion($0)))
                     },
                     forgetLoginPIN: {
                         store.send(.view(.forgetLoginPIN))

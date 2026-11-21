@@ -68,18 +68,29 @@ import Foundation
     /// - Parameters:
     ///   - player: The player whose core diagnostics are collected.
     ///   - relay: Where core diagnostic lines are sent.
+    ///   - consoleTakion: The Takion version a console stream's own console editor chose, which replaces the
+    ///     developer version for its generation; ``ConsoleTakionVersions/automatic`` or `nil` keeps it.
     ///   - operation: The stream attempt to run.
     /// - Returns: The operation's result.
     /// - Throws: Any error thrown by the operation, after diagnostics are flushed.
     static func run<Value>(
         player: CNLiveVideoPlayer,
         relay: CoreDiagnosticRelay = CoreDiagnosticRelay(.live),
+        consoleTakion: (version: UInt32, ps5: Bool)? = nil,
         operation: @MainActor () async throws -> Value
     ) async rethrows -> Value {
         @Dependency(\.logSettings) var logSettings
         player.captureAPI = (try? await logSettings.load().captureAPI) ?? false
         @Dependency(\.settings) var settings
-        let developer = (try? await settings.load(DeveloperSettings.self)) ?? DeveloperSettings()
+        var developer = (try? await settings.load(DeveloperSettings.self)) ?? DeveloperSettings()
+        if let consoleTakion, consoleTakion.version != ConsoleTakionVersions.automatic {
+            developer[consoleTakion.ps5
+                ? .localPS5
+                : .localPS4] = consoleTakion.version
+            @Dependency(\.logger) var logger
+            await logger.log(.diagnostic(.app, .info, "Streaming with Takion version \(consoleTakion.version), "
+                + "chosen for this console"))
+        }
         player.setTakionVersionsLocalPS4(
             developer.takionLocalPS4, localPS5: developer.takionLocalPS5, psNow: developer.takionPSNow,
             psCloud: developer.takionPSCloud

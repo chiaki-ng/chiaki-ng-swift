@@ -46,6 +46,7 @@ extension MenuFocusTests {
         _ draft: ConsoleDraft,
         toggled: LockIsolated<[Bool]>,
         forgotten: LockIsolated<Int>,
+        takion: LockIsolated<[UInt32]> = LockIsolated([]),
         width: CGFloat = 700,
         layout: ScreenLayout = ScreenLayout()
     ) -> MenuFocusHarness {
@@ -57,6 +58,11 @@ extension MenuFocusTests {
                 connectAtLaunchChanged: { value in
                     toggled.withValue {
                         $0.append(value)
+                    }
+                },
+                takionVersionChanged: { version in
+                    takion.withValue {
+                        $0.append(version)
                     }
                 },
                 forgetLoginPIN: {
@@ -158,6 +164,35 @@ extension MenuFocusTests {
         #expect(harness.focusedFrame == toggleFrame)
         await harness.send(.up)
         #expect(harness.window.firstResponder is NSTextView)
+    }
+
+    @Test func consoleEditorStepsTheTakionVersionWithLeftAndRightBelowTheToggle() async {
+        let draft = ConsoleDraft(
+            id: UUID(),
+            name: "Living room",
+            address: "192.168.1.50",
+            generation: "PS5",
+            remoteAvailable: false,
+            hardwareID: "aabbccddeeff",
+            takionVersion: 15
+        )
+        let takion = LockIsolated<[UInt32]>([])
+        let harness = consoleEditorHarness(
+            draft, toggled: LockIsolated([]), forgotten: LockIsolated(0), takion: takion
+        )
+        defer {
+            harness.close()
+        }
+        await harness.open()
+        await harness.pause(200)
+        await harness.send([.down, .down, .down])
+        await harness.send(.right)
+        #expect(takion.value == [19])
+        await harness.send(.left)
+        #expect(takion.value == [19, 12])
+        await harness.send(.down)
+        await harness.send(.left)
+        #expect(takion.value == [19, 12])
     }
 
     @Test func consoleEditorReachesForgetPINBetweenTheToggleAndActions() async {

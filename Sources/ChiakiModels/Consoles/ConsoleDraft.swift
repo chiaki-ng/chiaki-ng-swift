@@ -29,6 +29,9 @@ public struct ConsoleDraft: Hashable, Sendable {
     /// Whether a login PIN is saved, or is to be forgotten.
     public var loginPIN: ConsoleLoginPIN
 
+    /// The Takion version the console streams with, or ``ConsoleTakionVersions/automatic``.
+    public var takionVersion: UInt32
+
     /// Describes a draft.
     ///
     /// - Parameters:
@@ -40,6 +43,7 @@ public struct ConsoleDraft: Hashable, Sendable {
     ///   - hardwareID: The hardware id as hex.
     ///   - connectAtLaunch: Whether to connect at launch.
     ///   - loginPIN: Whether a login PIN is saved.
+    ///   - takionVersion: The Takion version the console streams with.
     public init(
         id: UUID,
         name: String,
@@ -48,7 +52,8 @@ public struct ConsoleDraft: Hashable, Sendable {
         remoteAvailable: Bool,
         hardwareID: String?,
         connectAtLaunch: Bool = false,
-        loginPIN: ConsoleLoginPIN = .none
+        loginPIN: ConsoleLoginPIN = .none,
+        takionVersion: UInt32 = ConsoleTakionVersions.automatic
     ) {
         self.id = id
         self.name = name
@@ -58,6 +63,7 @@ public struct ConsoleDraft: Hashable, Sendable {
         self.hardwareID = hardwareID
         self.connectAtLaunch = connectAtLaunch
         self.loginPIN = loginPIN
+        self.takionVersion = takionVersion
     }
 
     /// The trimmed name, when it is not empty and not too long.
@@ -82,13 +88,15 @@ public struct ConsoleDraft: Hashable, Sendable {
     /// The draft with the options read for the console.
     ///
     /// - Parameter options: The console's saved launch options.
-    /// - Returns: The draft showing whether the console connects at launch and whether a login PIN is saved.
+    /// - Returns: The draft showing whether the console connects at launch, whether a login PIN is saved and
+    ///   the Takion version it streams with.
     public func applying(_ options: ConsoleLaunchOptions) -> ConsoleDraft {
         var draft = self
         draft.connectAtLaunch = options.connectAtLaunch
         draft.loginPIN = options.loginPINSaved
             ? .saved
             : .none
+        draft.takionVersion = options.takionVersion
         return draft
     }
 }

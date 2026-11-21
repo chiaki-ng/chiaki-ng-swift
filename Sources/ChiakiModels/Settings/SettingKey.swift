@@ -58,6 +58,14 @@ public enum SettingKeys {
         defaultValue: ConsolePowerSettings()
     )
 
+    /// The Takion version each console streams with.
+    public static let consoleTakion = SettingKey(
+        name: "console.takion.v1",
+        defaultValue: ConsoleTakionVersions()
+    ) {
+        $0.normalized()
+    }
+
     /// The internet connection settings.
     public static let internetConnection = SettingKey(
         name: "internet.connection.v1",
