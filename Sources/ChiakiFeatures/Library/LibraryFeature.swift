@@ -125,9 +125,13 @@ import MenuFocus
             } ?? candidates.first
         }
 
-        /// The Notifications entries whose game invitation can be played in the cloud.
+        /// The Notifications entries whose game invitation can be played in the cloud; none in a build without
+        /// cloud streaming, so Play in Cloud never shows there.
         public var cloudPlayableAlerts: Set<String> {
-            Set(alerts.items.compactMap { item in
+            guard CloudBuild.included else {
+                return []
+            }
+            return Set(alerts.items.compactMap { item in
                 guard case .invitation(let invitation) = item.kind, invitation.joining == .joinable,
                       cloudGame(joining: invitation) != nil else {
                     return nil

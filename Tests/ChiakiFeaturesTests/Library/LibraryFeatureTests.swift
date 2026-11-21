@@ -173,7 +173,7 @@ import Testing
     )]
     state.alerts.panel = .open
     #expect(state.cloudGame(joining: invitation)?.productId == "EP0000-PPSA01234_00-GAME000000000000")
-    #expect(state.cloudPlayableAlerts == ["invitation:1"])
+    #expect(state.cloudPlayableAlerts == (CloudBuild.included ? ["invitation:1"] : []))
     let store = TestStore(initialState: state) {
         LibraryFeature()
     } withDependencies: {

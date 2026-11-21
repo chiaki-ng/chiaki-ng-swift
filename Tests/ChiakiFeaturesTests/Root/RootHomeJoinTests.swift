@@ -255,7 +255,8 @@ private func invitation() -> CloudGameInvitation {
     await store.skipInFlightEffects(strict: false)
 }
 
-@MainActor @Test func playingAGameInvitationInTheCloudJoinsItOnceItPlaysAndKeepsTheVoiceChatLive(
+@MainActor @Test(.enabled(if: CloudBuild.included))
+func playingAGameInvitationInTheCloudJoinsItOnceItPlaysAndKeepsTheVoiceChatLive(
 ) async throws {
     let calls = HomeJoinCalls()
     let store = homeStore(calls)
@@ -432,7 +433,8 @@ private func invitation() -> CloudGameInvitation {
     #expect(StreamMenuVoiceChatControls.controls(for: state, consoles: consoles).isEmpty)
 }
 
-@MainActor @Test func aCloudStreamShowsTheVoiceChatWithoutAMoveAndAMoveSendsNothing() async throws {
+@MainActor @Test(.enabled(if: CloudBuild.included))
+func aCloudStreamShowsTheVoiceChatWithoutAMoveAndAMoveSendsNothing() async throws {
     let calls = HomeJoinCalls()
     let store = homeStore(calls)
     let games = try CloudLibrarySnapshot.decode(Data("""
