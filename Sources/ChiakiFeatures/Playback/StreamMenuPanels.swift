@@ -42,6 +42,8 @@ public enum StreamMenuPanel: String, CaseIterable, Sendable {
             .playbackMenuPanelStatistics
         case .players:
             .playbackMenuPanelPlayers
+        case .voiceChat:
+            .playbackMenuPanelVoiceChat
         case .invitations:
             .playbackMenuPanelInvitations
         case .trophies:

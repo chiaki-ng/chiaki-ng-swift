@@ -190,7 +190,7 @@ struct StreamMenuVoiceChatControls: View {
     private var details: some View {
         let phase = store.voice.phase
         return VStack(alignment: .leading, spacing: 18) {
-            Text("Voice chat").font(.title2.weight(.semibold))
+            Text(.playbackMenuPanelVoiceChat).font(.title2.weight(.semibold))
             VStack(alignment: .leading, spacing: 6) {
                 Text(PSNAlertsPanel.voiceNote(phase))
                     .font(.callout)
@@ -210,23 +210,23 @@ struct StreamMenuVoiceChatControls: View {
                     store.send(.toggleVoiceMute)
                 }
                 .accessibilityHint(store.voice.voiceChannel == .game
-                    ? "Sets your microphone in the party for when you switch back to Party chat"
-                    : "Mutes or unmutes you in the party")
+                    ? .notificationsVoiceMuteHintGame
+                    : .notificationsVoiceMuteHint)
                 controlButton(.voiceChannel, .channel(store.voice.voiceChannel)) {
                     store.send(.chooseVoiceChannel(PSNAlertsPanel.otherChannel(store.voice.voiceChannel)))
                 }
-                .accessibilityLabel("Voice channel")
-                .accessibilityValue("\(store.voice.voiceChannel.name) chat")
+                .accessibilityLabel(.notificationsVoiceChannelLabel)
+                .accessibilityValue(PartyVoiceControlLabel.channel(store.voice.voiceChannel).title)
                 controlButton(.voiceLeave, .leave) {
                     store.send(.leaveVoice)
                 }
-                .accessibilityLabel("Leave voice chat")
+                .accessibilityLabel(.notificationsVoiceLeaveLabel)
                 if PSNAlertsFeature.isLive(phase) {
                     controlButton(.voiceInvite, .invite) {
                         store.send(.inviteToVoice)
                         focus?.wrappedValue = .control(.inviteBack)
                     }
-                    .accessibilityLabel("Invite friends")
+                    .accessibilityLabel(.playbackInviteTitle)
                 }
                 moveSection
             }
@@ -266,7 +266,7 @@ struct StreamMenuVoiceChatControls: View {
                         consoles: voiceChat.consoles
                     )
                     : nil)
-                ?? "\(console.name) joins this party, and this Mac leaves its voice chat once it has.")
+                ?? .playbackVoiceChatMoveNote(console: console.name))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

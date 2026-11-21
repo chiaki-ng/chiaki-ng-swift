@@ -207,13 +207,23 @@ public enum VoiceChannel: Equatable, Sendable, CaseIterable {
     /// The console's game hears the user; the party does not.
     case game
 
-    /// The channel's name.
+    /// The channel's name in log messages.
     public var name: String {
         switch self {
         case .party:
             "Party"
         case .game:
             "Game"
+        }
+    }
+
+    /// The channel's name as the user reads it.
+    public var title: LocalizedStringResource {
+        switch self {
+        case .party:
+            .partyChannelParty
+        case .game:
+            .partyChannelGame
         }
     }
 }

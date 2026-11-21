@@ -753,7 +753,7 @@ struct PSNAlertsPanel: View {
                     voiceHandoff = .voiceMute
                     store.send(.joinVoice(session))
                 } label: {
-                    Label("Join voice chat on this Mac", systemImage: "headphones")
+                    Label(.notificationsVoiceJoinOnMac, systemImage: "headphones")
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                 }
@@ -768,8 +768,8 @@ struct PSNAlertsPanel: View {
         if voiceIsOwn, phase.visit != nil {
             VStack(alignment: .leading, spacing: 6) {
                     Text(phase.lastParty?.isOwn == true
-                        ? "Your party"
-                        : "Party voice chat")
+                        ? .notificationsVoiceYourParty
+                        : .notificationsVoiceTitle)
                         .font(.callout.weight(.semibold))
                     voiceDetails(phase, scrollID: nil)
                 }
@@ -786,18 +786,18 @@ struct PSNAlertsPanel: View {
                             voiceHandoff = .voiceMute
                             store.send(.startParty)
                         } label: {
-                            Label("Start a party", systemImage: "person.2.wave.2.fill")
+                            Label(.notificationsVoiceStartParty, systemImage: "person.2.wave.2.fill")
                                 .font(.callout.weight(.medium))
                                 .lineLimit(1)
                         }
                         .focusBorderShape(.capsule)
-                        .accessibilityHint("Starts a party with voice chat on this Mac")
+                        .accessibilityHint(.notificationsVoiceStartPartyHint)
                         if store.voice.startedParty != nil {
                             stopButton(.rejoinParty) {
                                 voiceHandoff = .voiceMute
                                 store.send(.rejoinParty)
                             } label: {
-                                Label("Rejoin your party", systemImage: "arrow.uturn.backward")
+                                Label(.notificationsVoiceRejoinParty, systemImage: "arrow.uturn.backward")
                                     .font(.callout.weight(.medium))
                                     .lineLimit(1)
                             }
@@ -841,8 +841,8 @@ struct PSNAlertsPanel: View {
                     }
                     .focusBorderShape(.capsule)
                     .accessibilityHint(store.voice.voiceChannel == .game
-                        ? "Sets your microphone in the party for when you switch back to Party chat"
-                        : "Mutes or unmutes you in the party")
+                        ? .notificationsVoiceMuteHintGame
+                        : .notificationsVoiceMuteHint)
                     stopButton(.voiceLeave) {
                         focus = .refresh
                         store.send(.leaveVoice)
@@ -851,7 +851,7 @@ struct PSNAlertsPanel: View {
                             .font(.callout.weight(.medium))
                     }
                     .focusBorderShape(.capsule)
-                    .accessibilityLabel("Leave voice chat")
+                    .accessibilityLabel(.notificationsVoiceLeaveLabel)
                     if case .live = phase {
                         stopButton(.voiceInvite) {
                             returnFocus = .voiceInvite
@@ -861,7 +861,7 @@ struct PSNAlertsPanel: View {
                                 .font(.callout.weight(.medium))
                         }
                         .focusBorderShape(.capsule)
-                        .accessibilityLabel("Invite friends")
+                        .accessibilityLabel(.playbackInviteTitle)
                     }
                 }
                 channelButton
@@ -879,13 +879,12 @@ struct PSNAlertsPanel: View {
                 .font(.callout.weight(.medium))
         }
         .focusBorderShape(.capsule)
-        .accessibilityLabel("Voice channel")
-        .accessibilityValue("\(store.voice.voiceChannel.name) chat")
-        .accessibilityHint("Switches your microphone to "
-            + (store.voice.voiceChannel == .party
-                ? "the game"
-                : "the party"))
-            .help("Switch your microphone between the party and the game")
+        .accessibilityLabel(.notificationsVoiceChannelLabel)
+        .accessibilityValue(PartyVoiceControlLabel.channel(store.voice.voiceChannel).title)
+        .accessibilityHint(store.voice.voiceChannel == .party
+            ? .notificationsVoiceSwitchToGame
+            : .notificationsVoiceSwitchToParty)
+            .help(.notificationsVoiceChannelHelp)
     }
 
     /// One member's row: their state, their name, a note when they muted the person and, for another member
@@ -918,9 +917,9 @@ struct PSNAlertsPanel: View {
     /// - Returns: "You", their online id, or "Party member" when PSN named none.
     static func memberName(_ member: PartyVoiceMember) -> String {
         member.isYou
-            ? "You"
+            ? String(localized: .notificationsVoiceYou)
             : (member.onlineID.isEmpty
-                ? "Party member"
+                ? String(localized: .notificationsVoiceMember)
                 : member.onlineID)
     }
 
@@ -929,9 +928,9 @@ struct PSNAlertsPanel: View {
     /// - Parameter member: The member.
     /// - Returns: "Mute" or "Unmute" with the member's name.
     static func memberMuteLabel(_ member: PartyVoiceMember) -> String {
-        (member.mutedByYou
-            ? "Unmute "
-            : "Mute ") + memberName(member)
+        String(localized: member.mutedByYou
+            ? .notificationsVoiceUnmuteMember(name: memberName(member))
+            : .notificationsVoiceMuteMember(name: memberName(member)))
     }
 
     /// What a member's voice row says to assistive technologies.
@@ -939,22 +938,23 @@ struct PSNAlertsPanel: View {
     /// - Parameter member: The member.
     /// - Returns: Their state in words, then whether the person muted them and whether they muted the person.
     static func memberState(_ member: PartyVoiceMember) -> String {
-        let state = if member.muted {
-            "Muted"
+        let state: LocalizedStringResource = if member.muted {
+            .notificationsVoiceStateMuted
         } else if member.talking {
-            "Talking"
+            .notificationsVoiceStateTalking
         } else if member.heard {
-            "Connected"
+            .notificationsVoiceStateConnected
         } else {
-            "Not connected"
+            .notificationsVoiceStateNotConnected
         }
         return ([state]
             + (member.mutedByYou
-                ? ["Muted by you"]
+                ? [.notificationsVoiceMutedByYou]
                 : [])
                 + (member.mutedYou
-                    ? ["Muted you"]
+                    ? [.notificationsVoiceMutedYou]
                     : []))
+            .map { String(localized: $0) }
             .joined(separator: ", ")
     }
 
@@ -965,23 +965,23 @@ struct PSNAlertsPanel: View {
     static func voiceNote(_ phase: PartyVoiceMachine.Phase) -> String {
         switch phase {
         case .requestingPermission:
-            return "Waiting for microphone access"
+            return String(localized: .notificationsVoiceNoteWaiting)
         case .joining(_, let party, let status):
             if status.stage == .connecting {
-                return "Connecting to the party's voice chat"
+                return String(localized: .notificationsVoiceNoteConnecting)
             }
             switch party {
             case .new:
-                return "Starting a party"
+                return String(localized: .notificationsVoiceNoteStarting)
             case .rejoin:
-                return "Rejoining your party"
+                return String(localized: .notificationsVoiceNoteRejoining)
             case .existing:
-                return "Joining the party"
+                return String(localized: .notificationsVoiceNoteJoining)
             }
         case .live:
-            return "In voice chat on this Mac"
+            return String(localized: .notificationsVoiceNoteLive)
         case .leaving:
-            return "Leaving the voice chat"
+            return String(localized: .notificationsVoiceNoteLeaving)
         case .off, .ended:
             return ""
         }
@@ -1004,13 +1004,12 @@ struct PSNAlertsPanel: View {
     ///
     /// - Parameter channel: The channel picked.
     /// - Returns: The line.
-    static func channelNote(_ channel: VoiceChannel) -> String {
+    static func channelNote(_ channel: VoiceChannel) -> LocalizedStringResource {
         switch channel {
         case .party:
-            "Party chat: the party hears you. The stream's microphone stays off while you're in party voice."
+            .notificationsVoiceChannelNoteParty
         case .game:
-            "Game chat: the party can't hear you, and you still hear it. The game hears you only during a stream, "
-                + "through the stream's microphone."
+            .notificationsVoiceChannelNoteGame
         }
     }
 
@@ -1018,30 +1017,30 @@ struct PSNAlertsPanel: View {
     ///
     /// - Parameter problem: The problem.
     /// - Returns: The line.
-    static func problemNote(_ problem: PartyVoiceProblem) -> String {
+    static func problemNote(_ problem: PartyVoiceProblem) -> LocalizedStringResource {
         switch problem {
         case .unavailable:
-            "Voice chat isn't available on this Mac."
+            .notificationsVoiceProblemUnavailable
         case .signedOut:
-            "Sign in to PlayStation Network again to join voice chat."
+            .notificationsVoiceProblemSignedOut
         case .microphoneDenied:
-            "Allow chiaki-ng to use the microphone in System Settings to use voice chat."
+            .notificationsVoiceProblemMicrophoneDenied
         case .joinRefused:
-            "PlayStation Network didn't let you join this party."
+            .notificationsVoiceProblemJoinRefused
         case .startRefused:
-            "PlayStation Network didn't start the party. Try again."
+            .notificationsVoiceProblemStartRefused
         case .partyUnreadable, .bridgeRefused, .connectionFailed:
-            "Couldn't connect to the party's voice chat. Try again."
+            .notificationsVoiceProblemConnectFailed
         case .connectionLost:
-            "The voice chat connection was lost."
+            .notificationsVoiceProblemConnectionLost
         case .timeout:
-            "The voice chat didn't answer in time. Try again."
+            .notificationsVoiceProblemTimeout
         case .partyEnded:
-            "The party ended."
+            .notificationsVoiceProblemPartyEnded
         case .removed:
-            "PlayStation Network took you out of the party and didn't let you back in."
+            .notificationsVoiceProblemRemoved
         case .leaveIncomplete:
-            "You left the voice chat, but PlayStation Network may show you in the party for a while."
+            .notificationsVoiceProblemLeaveIncomplete
         }
     }
 

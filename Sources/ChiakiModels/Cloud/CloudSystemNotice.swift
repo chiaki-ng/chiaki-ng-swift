@@ -188,7 +188,7 @@ public struct CloudSystemNotice: Equatable, Sendable {
         case .invitationJoinFailed:
             .cloudNoticeInvitationJoinFailed
         case .consoleJoined:
-            "Invitation accepted"
+            .cloudNoticeConsoleJoined
         }
     }
 

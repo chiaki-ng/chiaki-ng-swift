@@ -25,7 +25,7 @@ struct PartyVoiceMemberLabel: View {
             Text(PSNAlertsPanel.memberName(member))
                 .font(.callout)
             if member.mutedYou {
-                Text("Muted you")
+                Text(.notificationsVoiceMutedYou)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -51,22 +51,22 @@ enum PartyVoiceControlLabel {
     case member(PartyVoiceMember)
 
     /// The control's title.
-    var title: String {
+    var title: LocalizedStringResource {
         switch self {
         case .mute(let muted):
             muted
-                ? "Unmute"
-                : "Mute"
+                ? .notificationsPanelUnmute
+                : .notificationsPanelMute
         case .channel(let channel):
-            "\(channel.name) chat"
+            .notificationsVoiceChannelChat(channel: String(localized: channel.title))
         case .leave:
-            "Leave"
+            .notificationsVoiceLeave
         case .invite:
-            "Invite"
+            .notificationsVoiceInvite
         case .member(let member):
             member.mutedByYou
-                ? "Unmute"
-                : "Mute"
+                ? .notificationsPanelUnmute
+                : .notificationsPanelMute
         }
     }
 

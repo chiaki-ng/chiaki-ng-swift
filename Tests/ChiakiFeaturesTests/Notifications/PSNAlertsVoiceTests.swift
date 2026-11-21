@@ -146,7 +146,7 @@ private let liveStatus = PartyVoiceStatus(stage: .live, members: [
     await store.receive(\.voicePermission)
     #expect(store.state.voice.phase == .ended(.microphoneDenied, party: .existing("p-1")))
     #expect(script.started.value.isEmpty)
-    #expect(PSNAlertsPanel.problemNote(.microphoneDenied).contains("microphone"))
+    #expect(String(localized: PSNAlertsPanel.problemNote(.microphoneDenied)).contains("microphone"))
     await store.send(.watch(nil))
 }
 
@@ -193,11 +193,11 @@ private let liveStatus = PartyVoiceStatus(stage: .live, members: [
         == "Joining the party")
     #expect(PSNAlertsPanel.voiceNote(.live(visit, party: .existing("p"), liveStatus))
         .hasPrefix("In voice chat"))
-    #expect(PSNAlertsPanel.problemNote(.startRefused).contains("didn't start the party"))
+    #expect(String(localized: PSNAlertsPanel.problemNote(.startRefused)).contains("didn't start the party"))
     #expect(PSNAlertsPanel.voiceNote(.joining(visit, party: .rejoin("p"), PartyVoiceStatus(stage: .joining)))
         == "Rejoining your party")
-    #expect(PSNAlertsPanel.problemNote(.microphoneDenied).hasSuffix("to use voice chat."))
-    #expect(PSNAlertsPanel.problemNote(.removed).contains("took you out of the party"))
+    #expect(String(localized: PSNAlertsPanel.problemNote(.microphoneDenied)).hasSuffix("to use voice chat."))
+    #expect(String(localized: PSNAlertsPanel.problemNote(.removed)).contains("took you out of the party"))
     #expect(PSNAlertsPanel.memberState(liveStatus.members[1]) == "Talking")
     #expect(PSNAlertsPanel.memberState(liveStatus.members[0]) == "Connected")
 }
@@ -446,9 +446,9 @@ private let startedStatus = PartyVoiceStatus(stage: .live, members: liveStatus.m
 }
 
 @Test func theChannelNotesSayWhereTheMicrophoneGoes() {
-    #expect(PSNAlertsPanel.channelNote(.party).contains("stream's microphone stays off"))
-    #expect(PSNAlertsPanel.channelNote(.game).contains("you still hear it"))
-    #expect(PSNAlertsPanel.channelNote(.game).contains("only during a stream"))
+    #expect(String(localized: PSNAlertsPanel.channelNote(.party)).contains("stream's microphone stays off"))
+    #expect(String(localized: PSNAlertsPanel.channelNote(.game)).contains("you still hear it"))
+    #expect(String(localized: PSNAlertsPanel.channelNote(.game)).contains("only during a stream"))
     #expect(PSNAlertsPanel.otherChannel(.party) == .game)
     #expect(PSNAlertsPanel.otherChannel(.game) == .party)
     #expect(StreamMenuMicrophoneControl.heldNote(.unmuted).contains("turns on when you leave party voice"))

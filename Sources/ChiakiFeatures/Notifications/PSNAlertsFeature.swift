@@ -1115,10 +1115,11 @@ public enum AlertsPanel: Equatable, Sendable {
     ) -> CloudSystemNotice {
         let game = target.kind == .game
         guard let failure else {
-            let name = consoles.first { $0.hardwareID == target.console }?.name ?? "Your PS5"
-            return CloudSystemNotice(kind: .consoleJoined, title: game
-                ? "\(name) joined the game"
-                : "\(name) joined the party")
+            let name = consoles.first { $0.hardwareID == target.console }?.name
+                ?? String(localized: .notificationsPanelYourConsole)
+            return CloudSystemNotice(kind: .consoleJoined, title: String(localized: game
+                ? .notificationsHomeJoinNoticeJoinedGame(console: name)
+                : .notificationsHomeJoinNoticeJoinedParty(console: name)))
         }
         let line = PSNAlertsPanel.joinNote(
             .failed(target, failure),
@@ -1126,7 +1127,7 @@ public enum AlertsPanel: Equatable, Sendable {
             game: game,
             consoles: consoles
         )
-        return CloudSystemNotice(kind: .invitationJoinFailed, detail: line ?? "")
+        return CloudSystemNotice(kind: .invitationJoinFailed, detail: line.map { String(localized: $0) } ?? "")
     }
 
     /// The entry a listed invitation becomes: a game invitation, or a party keyed as its pushes are.

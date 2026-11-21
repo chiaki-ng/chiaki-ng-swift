@@ -18,15 +18,14 @@ public struct PartyVoiceSettingsView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Party voice chat").font(.headline)
-            Toggle("Hide my IP address in party voice chat", isOn: $store.draft.hidesIPAddress)
+            Text(.settingsNetworkPartyVoiceHeading).font(.headline)
+            Toggle(.settingsNetworkPartyVoiceHideAddress, isOn: $store.draft.hidesIPAddress)
                 .accessibilityIdentifier("network-party-voice-hide-ip")
                 .disabled(!store.isEditable)
-            Text("Connects to party members through PlayStation Network’s voice server only, never directly, so "
-                + "they can’t see this Mac’s IP address. Applies from the next voice chat you join or start.")
+            Text(.settingsNetworkPartyVoiceHideAddressDetail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            SettingsPersistenceBanner(store.setting, subject: "party voice settings") {
+            SettingsPersistenceBanner(store.setting, subject: .settingsNetworkPartyVoiceSubject) {
                 store.send(.retry)
             }
         }

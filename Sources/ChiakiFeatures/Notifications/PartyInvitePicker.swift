@@ -101,14 +101,14 @@ struct PartyInvitePicker: View {
     private var header: some View {
         HStack(spacing: 12) {
             stopButton(.back, action: close) {
-                Label("Back", systemImage: "chevron.left")
+                Label(.commonBack, systemImage: "chevron.left")
                     .labelStyle(.iconOnly)
                     .font(.callout.weight(.semibold))
                     .frame(width: 22, height: 22)
             }
             .focusBorderShape(.circle)
-            .accessibilityLabel("Back to notifications")
-            Text("Invite friends to your party").font(.title3.weight(.semibold))
+            .accessibilityLabel(.notificationsConversationBackToNotifications)
+            Text(.playbackInviteTitleParty).font(.title3.weight(.semibold))
         }
     }
 
