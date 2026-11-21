@@ -463,7 +463,7 @@ extension MenuFocusTests {
             mutes.value == [true]
         }
         #expect(mutes.value == [true])
-        await harness.send([.right, .right, .confirm])
+        await harness.send([.right, .confirm])
         await waitUntil(harness) {
             left.value == 1
         }

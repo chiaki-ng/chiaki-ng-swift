@@ -71,7 +71,12 @@ struct StreamMenuVoiceChatControls: View {
                 StreamMenuControl.inviteFriend($0.id)
             }
         }
-        let stops = PSNAlertsPanel.controlRows(state.voice.phase).joined().compactMap(control(for:))
+        var stops = PSNAlertsPanel.controlRows(state.voice.phase).joined().compactMap(control(for:))
+        // Notifications gives the Party/Game switch a row of its own; this panel stacks it under Mute.
+        if let channel = stops.firstIndex(of: .voiceChannel), let mute = stops.firstIndex(of: .voiceMute) {
+            stops.remove(at: channel)
+            stops.insert(.voiceChannel, at: mute + 1)
+        }
         guard !stops.isEmpty else {
             return []
         }

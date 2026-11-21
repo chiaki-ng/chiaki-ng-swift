@@ -218,7 +218,7 @@ extension MenuFocusTests {
             opened.override.restore()
             harness.close()
         }
-        await harness.send([.down, .down, .down, .confirm])
+        await harness.send([.down, .down, .down, .down, .confirm])
         await waitUntil(harness) {
             alerts.destination?.inviteFriends?.listed.count == 1
         }
@@ -305,7 +305,7 @@ extension MenuFocusTests {
             opened.override.restore()
             harness.close()
         }
-        await harness.send([.down, .down, .down, .confirm])
+        await harness.send([.down, .down, .down, .down, .confirm])
         await waitUntil(harness) {
             alerts.destination?.inviteFriends?.listed.count == 1
         }
