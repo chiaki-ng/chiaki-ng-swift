@@ -21,6 +21,17 @@ public enum CloudPageTurn: Equatable, Sendable {
 /// depends on the detail view being on screen. The game detail and the compact search field are presented
 /// through ``State/destination``; the website warning is a separate alert shown over the open detail.
 @Reducer public struct CloudLibraryFeature {
+    /// Whether the library lists PS5 cloud titles, offers the PS5 chip and shows the owned PS5 tab.
+    static var listsPS5Cloud: Bool {
+        @Dependency(\.listsPS5Cloud) var listsPS5Cloud
+        return listsPS5Cloud
+    }
+
+    /// The platform chips offered.
+    static var platforms: [CloudPlatformFilter] {
+        CloudPlatformFilter.offered(ps5: listsPS5Cloud)
+    }
+
     /// Where the catalog load is.
     public typealias Phase = CloudLibraryPhase
 
@@ -231,16 +242,20 @@ public enum CloudPageTurn: Equatable, Sendable {
             listing.visibleIDs
         }
 
-        /// The tabs shown; Recently played only when there is history to show, and Pre-orders only when a
-        /// listed game is still waiting for its release.
+        /// The tabs shown; Recently played only when there is history to show, Pre-orders only when a listed
+        /// game is still waiting for its release, and the owned PS5 tab only in a build that starts PS5 cloud
+        /// launches.
         public var filters: [CloudLibraryFilter] {
-            CloudLibraryFilter.allCases.filter { filter in
+            let listsPS5Cloud = CloudLibraryFeature.listsPS5Cloud
+            return CloudLibraryFilter.allCases.filter { filter in
                 switch filter {
                 case .recent:
                     listing.hasRecentlyPlayed
                 case .preorders:
                     listing.hasPreorders
-                case .all, .owned, .plus, .browse:
+                case .owned:
+                    listsPS5Cloud
+                case .all, .plus, .browse:
                     true
                 }
             }

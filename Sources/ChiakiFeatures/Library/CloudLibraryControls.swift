@@ -134,7 +134,7 @@ struct CloudLibraryControls: View {
             }
             ChoiceDropdown(
                 title: .libraryCloudPlatformTitle,
-                choices: CloudPlatformFilter.allCases,
+                choices: CloudLibraryFeature.platforms,
                 chosen: store.platform,
                 label: \.title,
                 stop: FocusItem.platform,
@@ -389,7 +389,7 @@ struct CloudPlatformChips: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(CloudPlatformFilter.allCases, id: \.self) { platform in
+            ForEach(CloudLibraryFeature.platforms, id: \.self) { platform in
                 chip(platform)
             }
         }

@@ -204,6 +204,12 @@ public struct CloudGame: Codable, Equatable, Identifiable, Sendable {
         isOwned && platform.lowercased() == "ps5"
     }
 
+    /// Whether only PS5 cloud streaming can play the title: a PS Cloud title, or a PS5 game PS Now does not
+    /// stream.
+    public var needsPS5Cloud: Bool {
+        streamServiceType == "pscloud" || (platform.lowercased() == "ps5" && streamServiceType != "psnow")
+    }
+
     /// Whether the title is in the cloud catalog rather than only on sale.
     public var isInCatalog: Bool {
         platform.lowercased() != "ps5" || streamServiceType == "psnow" || plusCatalog

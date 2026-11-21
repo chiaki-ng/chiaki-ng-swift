@@ -89,7 +89,7 @@ struct MobileCloudView: View {
                 get: { store.platform },
                 set: { store.send(.platform($0)) }
             )) {
-                ForEach(CloudPlatformFilter.allCases, id: \.self) { platform in
+                ForEach(CloudLibraryFeature.platforms, id: \.self) { platform in
                     Text(platform.title).tag(platform)
                 }
             } label: {

@@ -523,7 +523,7 @@ public struct CloudLibraryFocusGraph {
             return
         }
         headerControls = filters.map(CloudLibraryFocus.filter) + [.search] + refresh
-            + CloudPlatformFilter.allCases.map(CloudLibraryFocus.platform)
+            + CloudLibraryFeature.platforms.map(CloudLibraryFocus.platform)
     }
 
     /// Moves focus from a header control.

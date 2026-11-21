@@ -255,7 +255,7 @@ private func invitation() -> CloudGameInvitation {
     await store.skipInFlightEffects(strict: false)
 }
 
-@MainActor @Test(.enabled(if: CloudBuild.included))
+@MainActor @Test(.enabled(if: PS5CloudLaunchBuild.included))
 func playingAGameInvitationInTheCloudJoinsItOnceItPlaysAndKeepsTheVoiceChatLive(
 ) async throws {
     let calls = HomeJoinCalls()
@@ -433,7 +433,7 @@ func playingAGameInvitationInTheCloudJoinsItOnceItPlaysAndKeepsTheVoiceChatLive(
     #expect(StreamMenuVoiceChatControls.controls(for: state, consoles: consoles).isEmpty)
 }
 
-@MainActor @Test(.enabled(if: CloudBuild.included))
+@MainActor @Test(.enabled(if: PS5CloudLaunchBuild.included))
 func aCloudStreamShowsTheVoiceChatWithoutAMoveAndAMoveSendsNothing() async throws {
     let calls = HomeJoinCalls()
     let store = homeStore(calls)

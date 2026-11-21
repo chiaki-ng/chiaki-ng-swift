@@ -1,4 +1,5 @@
 import ChiakiModels
+import Dependencies
 import Foundation
 
 /// The cloud library's listing pipeline: the visible games of a snapshot, narrowed by search, filter and
@@ -8,7 +9,9 @@ import Foundation
 /// A game still waiting for its release at ``now`` is listed only under `CloudLibraryFilter.preorders` and
 /// by search, so it never shows as playable or buyable before it unlocks. The PS4 and PS5 versions of one game
 /// match on their own, and a version that does not lead its pair is left out wherever the leading version
-/// matches too, so each game shows once and its detail offers the other version. A trial that has ended is not listed
+/// matches too, so each game shows once and its detail offers the other version. A build that cannot start PS5
+/// cloud launches lists no title only PS5 cloud streaming plays (``Dependencies/DependencyValues/listsPS5Cloud``),
+/// so such a pair shows its PS4 version alone. A trial that has ended is not listed
 /// at all; once the store drops it, the game returns as a store game.
 public struct CloudLibraryListing: Sendable {
     /// Counts of how often each stage of the pipeline reran, so tests can confirm that unrelated changes skip
@@ -180,8 +183,9 @@ public struct CloudLibraryListing: Sendable {
 
     private mutating func list() {
         derivations.listings += 1
+        @Dependency(\.listsPS5Cloud) var ps5Cloud
         listed = snapshot?.games.compactMap { game in
-            guard game.visible, !game.trialEnded else {
+            guard game.visible, !game.trialEnded, ps5Cloud || !game.needsPS5Cloud else {
                 return nil
             }
             return trialsWithdrawn.contains(game.id) && game.trialOffer == .playFirstTrial
@@ -313,4 +317,23 @@ extension CloudGame {
         }
         return String(parts[1])
     }
+}
+
+extension DependencyValues {
+    /// Whether the cloud library lists titles only PS5 cloud streaming plays, offers the PS5 platform chip and
+    /// shows the owned PS5 tab: ``PS5CloudLaunchBuild/included`` in the app, and `true` in tests unless a test
+    /// sets it.
+    public var listsPS5Cloud: Bool {
+        get {
+            self[ListsPS5CloudKey.self]
+        }
+        set {
+            self[ListsPS5CloudKey.self] = newValue
+        }
+    }
+}
+
+private enum ListsPS5CloudKey: DependencyKey {
+    static let liveValue = PS5CloudLaunchBuild.included
+    static let testValue = true
 }

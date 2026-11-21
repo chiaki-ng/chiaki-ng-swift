@@ -66,6 +66,14 @@ public enum CloudPlatformFilter: CaseIterable, Hashable, Sendable {
             : title
     }
 
+    /// The chips offered: every platform, or every one but PS5 when PS5 cloud titles are not listed.
+    ///
+    /// - Parameter ps5: Whether PS5 cloud titles are listed.
+    /// - Returns: The chips, in order.
+    public static func offered(ps5: Bool) -> [Self] {
+        allCases.filter { $0 != .ps5 || ps5 }
+    }
+
     /// Tells whether a game of a platform passes the filter.
     ///
     /// - Parameter platform: The catalog's platform text, such as `"PS5"`; compared without case.
