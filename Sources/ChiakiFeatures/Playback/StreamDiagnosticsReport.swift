@@ -147,8 +147,6 @@ struct StreamDiagnosticsReport: Equatable {
 
     /// Placeholder shown when a value is not available.
     static let unavailable = "–"
-    /// Brightness of SDR reference white in nits, used to express content peaks as EDR headroom.
-    static let referenceWhiteNits = 203.0
     /// Fraction of the display's EDR headroom content may use before highlights are compressed.
     static let headroomTarget = 0.95
 
@@ -968,7 +966,10 @@ extension StreamDiagnosticsReport {
 
     /// Whether the content peak exceeds the usable EDR headroom, so highlights are compressed.
     var compressesHighlights: Bool {
-        stats.contentPeakNits / Self.referenceWhiteNits
+        let white = stats.referenceWhiteNits > 0
+            ? stats.referenceWhiteNits
+            : PictureAdjustments.referenceWhiteNits
+        return stats.contentPeakNits / white
             > stats.displayMaximumEDR * Self.headroomTarget
     }
 

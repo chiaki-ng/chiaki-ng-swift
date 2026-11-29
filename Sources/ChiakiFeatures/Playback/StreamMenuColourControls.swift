@@ -3,8 +3,8 @@ import SwiftUI
 import DesignSystem
 import MenuFocus
 
-/// The Colour panel, with brightness, contrast, saturation and gamma sliders, a colour banding toggle and a
-/// reset button, all reachable by controller.
+/// The Colour panel, with brightness, contrast, saturation, gamma and HDR brightness sliders, a colour banding
+/// toggle and a reset button, all reachable by controller.
 struct StreamMenuColourControls: View {
     /// How a colour adjustment value is written beside its slider.
     enum Format {
@@ -58,7 +58,10 @@ struct StreamMenuColourControls: View {
             value: \.saturation, format: .percent),
         Row(title: .playbackMenuColourGamma, control: .colourGamma,
             range: PictureAdjustments.gammaRange,
-            value: \.gamma, format: .decimal)
+            value: \.gamma, format: .decimal),
+        Row(title: .playbackMenuColourHdrBrightness, control: .colourHDRBrightness,
+            range: PictureAdjustments.hdrBrightnessRange,
+            value: \.hdrBrightness, format: .percent)
     ]
 
     /// The panel's controls in navigation order: the sliders, then the banding toggle and the reset button.

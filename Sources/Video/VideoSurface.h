@@ -17,6 +17,7 @@ typedef struct {
   float contrast;
   float saturation;
   float gamma;
+  float hdrReferenceWhite;
   BOOL deband;
 } CNPictureAdjustment;
 

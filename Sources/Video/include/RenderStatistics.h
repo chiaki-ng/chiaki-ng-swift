@@ -29,6 +29,7 @@ typedef struct {
   BOOL layerHDR;
   CNToneMapSource toneMapSource;
   double contentPeakNits;
+  double referenceWhiteNits;
   double gpuMilliseconds;
   NSInteger presentationFrameRate;
   NSInteger diagnosticMode;

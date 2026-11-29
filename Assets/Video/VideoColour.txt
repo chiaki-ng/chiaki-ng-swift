@@ -113,8 +113,11 @@ float3 hdrHeatmap(float nits) {
 }
 float3 rollOffHighlights(float3 rgb, float headroom, float peak) {
     float top = max(rgb.r, max(rgb.g, rgb.b));
+    if (peak <= headroom) {
+        return top > headroom ? rgb * (headroom / top) : rgb;
+    }
     float knee = headroom * 0.75f;
-    if (peak <= headroom || top <= knee) {
+    if (top <= knee) {
         return rgb;
     }
     float x = (top - knee) / (headroom - knee);

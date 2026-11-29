@@ -110,6 +110,8 @@ enum StreamMenuControl: Hashable {
     case colourSaturation
     /// The gamma slider.
     case colourGamma
+    /// The HDR brightness slider.
+    case colourHDRBrightness
     /// The toggle that reduces colour banding.
     case colourDeband
     /// The button that restores the default colour adjustments.
@@ -189,7 +191,7 @@ extension StreamMenuControl {
     var isSlider: Bool {
         switch self {
         case .pictureZoom, .colourBrightness, .colourContrast, .colourSaturation, .colourGamma,
-             .soundVolume, .soundChatVolume, .streamBitrate:
+             .colourHDRBrightness, .soundVolume, .soundChatVolume, .streamBitrate:
             return true
         default:
             return false

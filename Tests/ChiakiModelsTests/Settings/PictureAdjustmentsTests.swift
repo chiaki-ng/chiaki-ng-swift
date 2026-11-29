@@ -42,6 +42,23 @@ import Testing
     #expect(!decoded.reduceBanding)
 }
 
+@Test func hdrBrightnessLowersTheReferenceWhiteAndStaysInRange() throws {
+    #expect(PictureAdjustments().hdrReferenceWhiteNits == PictureAdjustments.referenceWhiteNits)
+    let doubled = PictureAdjustments(hdrBrightness: 2)
+    #expect(abs(doubled.hdrReferenceWhiteNits - 101.5) < 1e-9)
+    #expect(!doubled.isNeutral)
+    #expect(PictureAdjustments(hdrBrightness: 9).hdrBrightness == PictureAdjustments.hdrBrightnessRange.upperBound)
+    #expect(PictureAdjustments(hdrBrightness: 0.2).hdrBrightness == PictureAdjustments.hdrBrightnessRange.lowerBound)
+    #expect(PictureAdjustments(hdrBrightness: .nan).hdrBrightness == PictureAdjustments.hdrBrightnessRange.lowerBound)
+    let saved = try JSONDecoder().decode(PictureAdjustments.self, from: Data(#"{"gamma":1.5}"#.utf8))
+    #expect(saved.hdrBrightness == 1)
+    let decoded = try JSONDecoder().decode(
+        PictureAdjustments.self,
+        from: JSONEncoder().encode(PictureAdjustments(hdrBrightness: 1.6))
+    )
+    #expect(abs(decoded.hdrBrightness - 1.6) < 1e-9)
+}
+
 @Test func cloudPictureSettingsKeepHighQualityUnlessStableWasSaved() throws {
     var cloud = try JSONDecoder().decode(CloudPictureSettings.self, from: Data("{}".utf8))
     #expect(cloud.psCloudQuality == .high)

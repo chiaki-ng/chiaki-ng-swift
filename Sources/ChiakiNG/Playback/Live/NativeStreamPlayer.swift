@@ -472,7 +472,7 @@ extension NativeStreamPlayer {
         }
     }
 
-    /// Sets brightness, contrast, saturation, gamma and banding reduction.
+    /// Sets brightness, contrast, saturation, gamma, HDR brightness and banding reduction.
     ///
     /// - Parameters:
     ///   - adjustments: The adjustments.
@@ -483,6 +483,7 @@ extension NativeStreamPlayer {
             contrast: Float(adjustments.contrast),
             saturation: Float(adjustments.saturation),
             gamma: Float(adjustments.gamma),
+            hdrReferenceWhite: Float(adjustments.hdrReferenceWhiteNits),
             deband: reduceBanding
         )
     }
@@ -572,6 +573,7 @@ extension NativeStreamPlayer {
         statistics.layerHDR = surface.layerHDR.boolValue
         statistics.toneMapSource = surface.toneMapSource.rawValue
         statistics.contentPeakNits = surface.contentPeakNits
+        statistics.referenceWhiteNits = surface.referenceWhiteNits
         statistics.gpuMilliseconds = surface.gpuMilliseconds
         statistics.presentationFrameRate = surface.presentationFrameRate
         statistics.displayMaximumFPS = surface.displayMaximumFPS

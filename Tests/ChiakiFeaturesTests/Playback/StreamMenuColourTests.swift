@@ -21,6 +21,9 @@ import Testing
     #expect(top.gamma == PictureAdjustments.gammaRange.upperBound)
     #expect(StreamMenuColourControls.adjusted(PictureAdjustments(), .colourReset, by: 1) == nil)
     #expect(StreamMenuColourControls.adjusted(PictureAdjustments(), .pictureZoom, by: 1) == nil)
+    let hdr = try #require(StreamMenuColourControls.adjusted(PictureAdjustments(), .colourHDRBrightness, by: 2))
+    #expect(abs(hdr.hdrBrightness - 1.1) < 1e-9)
+    #expect(StreamMenuControl.colourHDRBrightness.isSlider)
     #expect(StreamMenuColourControls.controls.last == .colourReset)
 }
 
