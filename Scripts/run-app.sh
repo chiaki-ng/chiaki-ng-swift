@@ -44,6 +44,10 @@ cp "$project_dir/.build/native-core/libChiakiRegistration.dylib" "$app_dir/Conte
 cp "$project_dir/.build/native-core/libChiakiInput.dylib" "$app_dir/Contents/Frameworks/"
 cp "$project_dir/.build/native-core/libSDL3.0.dylib" "$app_dir/Contents/Frameworks/"
 cp "$bin_dir/ChiakiNG" "$app_dir/Contents/MacOS/ChiakiNG"
+# Swift Build records the deployment target as the SDK version, so macOS would treat the app as built with the
+# macOS 26 SDK and run it in compatibility mode. Record the real SDK version.
+xcrun vtool -set-build-version macos 26.0 "$(xcrun --sdk macosx --show-sdk-version)" -replace \
+    -output "$app_dir/Contents/MacOS/ChiakiNG" "$app_dir/Contents/MacOS/ChiakiNG"
 for resource_bundle in "$bin_dir"/*.bundle; do
     ditto "$resource_bundle" "$app_dir/Contents/Resources/$(basename "$resource_bundle")"
 done
