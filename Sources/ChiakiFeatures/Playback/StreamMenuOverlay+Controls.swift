@@ -151,7 +151,7 @@ extension StreamMenuOverlay {
             configuration.volume = original.volume
         case .soundChatVolume:
             configuration.chatVolume = original.chatVolume
-        case .colourBrightness, .colourContrast, .colourSaturation, .colourGamma:
+        case .colourBrightness, .colourContrast, .colourSaturation, .colourGamma, .colourHDRBrightness:
             configuration.adjustments = original.adjustments
         default:
             return

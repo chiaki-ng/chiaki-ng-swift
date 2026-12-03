@@ -210,6 +210,8 @@ public struct RenderStatistics: Equatable, Sendable {
     public var toneMapSource = 0
     /// The content's peak brightness in nits.
     public var contentPeakNits = 0.0
+    /// The HDR luminance in nits drawn at standard dynamic range white.
+    public var referenceWhiteNits = PictureAdjustments.referenceWhiteNits
     /// The GPU time per frame in milliseconds.
     public var gpuMilliseconds = 0.0
     /// The presentation frame rate.

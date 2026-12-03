@@ -156,6 +156,7 @@ typedef struct {
                     contrast:(float)contrast
                   saturation:(float)saturation
                        gamma:(float)gamma
+           hdrReferenceWhite:(float)hdrReferenceWhite
                       deband:(BOOL)deband;
 @property(nonatomic, copy, nullable) void (^launchProgressHandler)
     (const libchiaking::play::LaunchProgress *progress, BOOL playing);

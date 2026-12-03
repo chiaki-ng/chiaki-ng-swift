@@ -27346,6 +27346,23 @@
         }
       }
     },
+    "playback.menu.colourHdrBrightness" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDR brightness"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDR 亮度"
+          }
+        }
+      }
+    },
     "playback.menu.colourReduceBanding" : {
       "extractionState" : "manual",
       "localizations" : {

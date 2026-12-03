@@ -705,9 +705,10 @@ static const uint32_t CNRumblePending = 1u << 16;
                     contrast:(float)contrast
                   saturation:(float)saturation
                        gamma:(float)gamma
+           hdrReferenceWhite:(float)hdrReferenceWhite
                       deband:(BOOL)deband {
   _surface.pictureAdjustment =
-      (CNPictureAdjustment){brightness, contrast, saturation, gamma, deband};
+      (CNPictureAdjustment){brightness, contrast, saturation, gamma, hdrReferenceWhite, deband};
 }
 - (void)setAudioVolume:(double)audioVolume {
   NSAssert(NSThread.isMainThread, @"Audio preferences must be set on main");

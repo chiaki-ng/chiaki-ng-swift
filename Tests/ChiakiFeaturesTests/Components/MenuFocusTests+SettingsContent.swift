@@ -539,7 +539,7 @@ extension MenuFocusTests {
             }
             previous = window.firstResponder
         }
-        await harness.send([.up, .up, .up, .up, .up, .up])
+        await harness.send([.up, .up, .up, .up, .up, .up, .up])
         let toggle = window.firstResponder
         await harness.send(.confirm)
         await harness.pause(150)

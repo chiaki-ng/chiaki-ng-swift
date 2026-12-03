@@ -335,7 +335,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   id<MTLDevice> device = MTLCreateSystemDefaultDevice();
   _device = device;
   _fsrcnnAllowed = YES;
-  _pictureAdjustment = CNPictureAdjustment{0, 1, 1, 1, NO};
+  _pictureAdjustment = CNPictureAdjustment{0, 1, 1, 1, 203, NO};
   NSError *error = nil;
   id<MTLLibrary> library = [device newLibraryWithSource:shader options:nil error:&error];
   _pipeline =
@@ -420,6 +420,9 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 }
 
 - (void)setPictureAdjustment:(CNPictureAdjustment)adjustment {
+  if (!(adjustment.hdrReferenceWhite > 0)) {
+    adjustment.hdrReferenceWhite = 203;
+  }
   const std::lock_guard lock(_lock);
   _pictureAdjustment = adjustment;
 }
@@ -811,7 +814,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     adjustment = _pictureAdjustment;
     frame = _frameCounter++;
     headroom = _screenHeadroom * 0.95;
-    contentPeak = _contentPeakNits / 203;
+    contentPeak = _contentPeakNits / adjustment.hdrReferenceWhite;
     if (_markerShown || _markerFollowsPointer) {
       marker = _marker;
     } else {
@@ -822,7 +825,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   if (pq && frame % 30 == 0) {
     [self refreshScreenHeadroom];
   }
-  BOOL toneMap = pq && headroom >= 0.95 && contentPeak > headroom;
+  BOOL toneMap = pq;
   BOOL adjust = adjustment.brightness != 0 || adjustment.contrast != 1 ||
                 adjustment.saturation != 1 || adjustment.gamma != 1;
   const video::ColourConfig config{
@@ -833,7 +836,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
       .pq = pq,
       .toneMap = toneMap,
       .diagnosticMode = static_cast<std::uint32_t>(diagnosticMode),
-      .referenceWhiteNits = 203,
+      .referenceWhiteNits = adjustment.hdrReferenceWhite,
       .adjust = adjust,
       .brightness = adjustment.brightness,
       .contrast = adjustment.contrast,
@@ -1000,6 +1003,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     result.layerHDR = _layerHDR;
     result.toneMapSource = _toneMapSource;
     result.contentPeakNits = _contentPeakNits;
+    result.referenceWhiteNits = _pictureAdjustment.hdrReferenceWhite;
     result.gpuMilliseconds = _gpuMilliseconds;
     result.diagnosticMode = _videoDiagnosticMode;
     result.lightMeasurements = _light.measurements();
