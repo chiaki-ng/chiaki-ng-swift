@@ -40,7 +40,7 @@ private func resolve(_ name: String, _ ext: String) throws -> URL {
     let processed = try sourceFiles().filter { path in
         !sourceOnly.contains(path) && !copiedDirectories.keys.contains { path.hasPrefix($0 + "/") }
     }
-    #expect(processed.count == 15)
+    #expect(processed.count == 18)
     for path in processed {
         let file = URL(fileURLWithPath: path)
         let url = try resolve(file.deletingPathExtension().lastPathComponent, file.pathExtension)
