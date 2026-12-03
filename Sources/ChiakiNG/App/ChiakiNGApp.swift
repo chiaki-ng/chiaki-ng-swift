@@ -252,14 +252,6 @@ final class ChiakiApplicationDelegate: NSObject {
             Self.power.stop()
             Self.network.stop()
         }
-
-        /// Limits the app to landscape orientations.
-        func application(
-            _ application: UIApplication,
-            supportedInterfaceOrientationsFor window: UIWindow?
-        ) -> UIInterfaceOrientationMask {
-            .landscape
-        }
     }
 #endif
 

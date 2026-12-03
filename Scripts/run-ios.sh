@@ -10,6 +10,7 @@ case "$platform" in
         sdk_name=iphoneos
         triple=arm64-apple-ios
         supported_platform=iPhoneOS
+        build_platform=ios
         core_dir="$project_dir/.build/native-core-ios"
         device="${IOS_DEVICE:-}"
         ;;
@@ -17,6 +18,7 @@ case "$platform" in
         sdk_name=iphonesimulator
         triple=arm64-apple-ios-simulator
         supported_platform=iPhoneSimulator
+        build_platform=iossim
         core_dir="$project_dir/.build/native-core-ios-simulator"
         device="${IOS_DEVICE:-booted}"
         ;;
@@ -55,6 +57,10 @@ ditto "$dependency_prefix/share/licenses" "$app_dir/Licenses"
 cp "$core_dir/libChiakiRegistration.dylib" "$core_dir/libChiakiInput.dylib" "$core_dir/libSDL3.0.dylib" \
     "$app_dir/Frameworks/"
 cp "$bin_dir/ChiakiNG" "$app_dir/ChiakiNG"
+# Swift Build records the deployment target as the SDK version, so iOS would treat the app as built with the
+# iOS 26 SDK (an iPhone Duo then keeps it in a window on the inner display). Record the real SDK version.
+xcrun vtool -set-build-version "$build_platform" 26.0 "$(xcrun --sdk "$sdk_name" --show-sdk-version)" -replace \
+    -output "$app_dir/ChiakiNG" "$app_dir/ChiakiNG"
 icon_source="$project_dir/Assets/Images/Branding/chiaking-color.png"
 icon_dir="$project_dir/.build/$platform/app-icon/${version_tag:-untagged}"
 if [[ ! -d "$icon_dir" || "$icon_source" -nt "$icon_dir" || "$project_dir/Tools/Packaging/app-icon.swift" -nt "$icon_dir" ]]; then
@@ -88,7 +94,6 @@ cat > "$app_dir/Info.plist" <<'PLIST'
 <key>UIApplicationSceneManifest</key><dict>
 <key>UIApplicationSupportsMultipleScenes</key><false/>
 </dict>
-<key>UIRequiresFullScreen</key><true/>
 <key>UIBackgroundModes</key><array><string>audio</string></array>
 <key>UISupportedInterfaceOrientations</key><array>
 <string>UIInterfaceOrientationLandscapeLeft</string>
@@ -97,6 +102,8 @@ cat > "$app_dir/Info.plist" <<'PLIST'
 <key>UISupportedInterfaceOrientations~ipad</key><array>
 <string>UIInterfaceOrientationLandscapeLeft</string>
 <string>UIInterfaceOrientationLandscapeRight</string>
+<string>UIInterfaceOrientationPortrait</string>
+<string>UIInterfaceOrientationPortraitUpsideDown</string>
 </array>
 <key>NSMicrophoneUsageDescription</key><string>Talk to other players through your PlayStation console while you stream.</string>
 <key>NSPhotoLibraryAddUsageDescription</key><string>Add the screenshots and video clips you take in PS5 cloud games to your Photos library.</string>
