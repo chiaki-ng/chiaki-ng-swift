@@ -149,6 +149,25 @@ public struct OperationProgress: Equatable, Sendable, StreamProgressDetail {
         return quiet
     }
 
+    /// The same report without its attempt number and the previous attempt's failure, waiting for the
+    /// console to close this client's last session: a console still closing it turns the first tries away,
+    /// so those failures are expected and would only suggest something is wrong.
+    public var waitingForClosingSession: Self {
+        var quiet = quietingWakeRetries
+        quiet.wait = Wait(reason: .consoleClosingSession)
+        return quiet
+    }
+
+    /// Whether the previous attempt failed because the console refused the session or reported Remote Play
+    /// in use, as a console still closing a session does.
+    public var consoleTurnedAway: Bool {
+        guard let failure = previousFailure else {
+            return false
+        }
+        return failure.cause == .sessionRequestConnectionRefused || failure.cause == .sessionRequestInUse
+            || failure.consoleQuit == .sessionRequestConnectionRefused
+    }
+
     /// Whether the operation is paused.
     public var isWaiting: Bool {
         wait != nil
@@ -367,6 +386,10 @@ public enum ProgressWaitReason: Hashable, Sendable, CaseIterable {
 
     /// The operation is resting between connection attempts.
     case connectionRetry
+
+    /// The console is still closing this client's last session with it and turns new sessions away until
+    /// it has.
+    case consoleClosingSession
 
     /// The account's last cloud stream ended moments ago, and the stream service still refuses a new one until it has
     /// closed it.

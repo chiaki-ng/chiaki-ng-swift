@@ -28,6 +28,7 @@ private func distinct(_ labels: [String]) {
         .consoleJoining: "Waiting for the console to join",
         .consoleAnswering: "Waiting for the console to answer",
         .connectionRetry: "Waiting before the next attempt",
+        .consoleClosingSession: "Waiting for the console to close the last session",
         .recentCloudSession: "Waiting since last cloud stream"
     ]
     #expect(shown.count == Progress.WaitReason.allCases.count)

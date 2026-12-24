@@ -79,7 +79,11 @@ import Testing
             .network_unreachable, .console_waking, .console_joining, .console_answering, .connection_retry,
             .recent_cloud_session
         ]
-        #expect(reasons.map(PairingBridge.waitReason(of:)) == ProgressWaitReason.allCases)
+        // The app itself waits for a console closing this client's last session; the core never reports it
+        #expect(
+            reasons.map(PairingBridge.waitReason(of:))
+                == ProgressWaitReason.allCases.filter { $0 != .consoleClosingSession }
+        )
     }
 
     @Test func everyFirmwareFamilyAndNameSourceKeepsItsIdentity() {

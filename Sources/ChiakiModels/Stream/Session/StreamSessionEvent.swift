@@ -12,6 +12,10 @@ public enum StreamSessionEvent: Equatable, Sendable {
     /// A console stream chose this route: the local network or the internet.
     case route(ConsoleRoute)
 
+    /// A console stream starts moments after this client's own session with the console closed, so the
+    /// console may turn the first tries away while it finishes closing that session.
+    case followsOwnSession
+
     /// The picture is switched off for this stream, so only sound plays.
     case videoDisabled(Bool)
 

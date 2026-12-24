@@ -272,6 +272,8 @@ extension OperationProgressText {
             .progressWaitConsoleAnswering
         case .connectionRetry:
             .progressWaitConnectionRetry
+        case .consoleClosingSession:
+            .progressWaitConsoleClosingSession
         case .recentCloudSession:
             .progressWaitRecentCloudSession
         }

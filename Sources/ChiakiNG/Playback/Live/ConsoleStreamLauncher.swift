@@ -22,7 +22,7 @@ import Video
 final class ConsoleStreamLauncher {
     private let controls: StreamPlayerControls
     private let inputs: InputServices
-    private let recent = RecentConsoleSessions()
+    private let recent = RecentConsoleSessions.shared
 
     /// Creates the launcher.
     ///
@@ -129,13 +129,10 @@ final class ConsoleStreamLauncher {
         player.native.reconnectAfterDrop = await settings.reconnectsAfterDrop()
         controls.attach(player)
         defer {
-            recent.finished(console)
+            recent.finished(console, overPSN: connection.overInternet)
             controls.detach(player)
         }
-        session.report(.route(connection.overInternet
-                ? .internet
-                : .home))
-        session.report(.pictureRoute(route))
+        Self.report(connection, route, to: session, followsOwnSession: player.native.consoleJustLeft)
         @Dependency(\.launchPresentation) var launchPresentation
         session.report(.videoFit(launchPresentation.videoFit ?? picture.videoFit))
         let profile = await player.configure(for: picture, ps5: ps5, route: route)
@@ -294,6 +291,21 @@ final class ConsoleStreamLauncher {
             case .event:
                 break
             }
+        }
+    }
+
+    private static func report(
+        _ connection: Connection,
+        _ route: PictureSettings.Route,
+        to session: LiveStreamSession,
+        followsOwnSession: Bool
+    ) {
+        session.report(.route(connection.overInternet
+                ? .internet
+                : .home))
+        session.report(.pictureRoute(route))
+        if followsOwnSession {
+            session.report(.followsOwnSession)
         }
     }
 

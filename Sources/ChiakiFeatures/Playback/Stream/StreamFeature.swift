@@ -67,6 +67,10 @@ public struct StreamFeature {
         /// as failures.
         public internal(set) var wakeStarted: Date?
 
+        /// Whether this start follows this client's own session with the console moments after it closed,
+        /// so the console turning tries away is shown as waiting for it rather than as failures.
+        public internal(set) var followsOwnSession = false
+
         /// The cloud datacenter the stream connected to.
         public internal(set) var datacenter: CloudDatacenterSelection?
 
@@ -657,6 +661,7 @@ extension StreamFeature {
         state.videoFit = VideoFit()
         state.progress = nil
         state.wakeStarted = nil
+        state.followsOwnSession = false
         state.datacenter = nil
         state.bandwidth = nil
         state.access = .idle
@@ -975,6 +980,9 @@ extension StreamFeature {
         case .route(let route):
             state.playedRoute = route
             return .none
+        case .followsOwnSession:
+            state.followsOwnSession = true
+            return .none
         case .cloudStep, .datacenterOffered, .datacenterSelected, .closing, .cloudNotice, .recording,
              .captureThumbnail:
             return receiveCloud(event, for: id, state: &state)
@@ -1187,9 +1195,13 @@ extension StreamFeature {
                 state.wakeStarted = now
             }
             let waking = state.wakeStarted.map { now.timeIntervalSince($0) < Self.wakeGrace } ?? false
-            let shown = starting && waking
-                ? detail.quietingWakeRetries
-                : detail
+            let shown = if starting, state.followsOwnSession, detail.consoleTurnedAway {
+                detail.waitingForClosingSession
+            } else if starting, waking {
+                detail.quietingWakeRetries
+            } else {
+                detail
+            }
             state.progress = TimedProgress(shown, at: now)
         }
         if let bandwidth = progress.bandwidth {

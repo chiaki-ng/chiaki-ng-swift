@@ -437,6 +437,34 @@ private func cloudSource() -> StreamSource {
     await store.receive(.stopped(firstSession, .left))
 }
 
+@MainActor @Test func aConsoleTurningTriesAwayAfterOurOwnSessionShowsAsWaitingForIt() async {
+    let calls = StreamSessionCalls()
+    let store = calls.store {
+        $0.date = .constant(progressReportedAt)
+    }
+    let refused = OperationProgress(
+        step: .connect(.requestingSession), attempt: 9,
+        wait: .init(reason: .connectionRetry, nextTry: .milliseconds(2000)),
+        previousFailure: .init(cause: nil, consoleQuit: .sessionRequestConnectionRefused, offline: false)
+    )
+    let timedOut = OperationProgress(
+        step: .connect(.requestingSession), attempt: 4,
+        previousFailure: .init(cause: .sessionRequestTimeout, consoleQuit: nil, offline: false)
+    )
+    await store.send(.startConsole(account: account, console: console, route: .local))
+    await store.send(.event(firstSession, .progress(StreamProgress(detail: refused))))
+    #expect(store.state.progress?.progress == refused)
+    await store.send(.event(firstSession, .followsOwnSession))
+    await store.send(.event(firstSession, .progress(StreamProgress(detail: refused))))
+    #expect(store.state.progress?.progress.attempt == 1)
+    #expect(store.state.progress?.progress.previousFailure == nil)
+    #expect(store.state.progress?.progress.wait == .init(reason: .consoleClosingSession))
+    await store.send(.event(firstSession, .progress(StreamProgress(detail: timedOut))))
+    #expect(store.state.progress?.progress == timedOut)
+    await store.send(.stop)
+    await store.receive(.stopped(firstSession, .left))
+}
+
 @MainActor @Test func aReconnectShowsItsProgressUntilTheSessionIsBack() async {
     let calls = StreamSessionCalls()
     let store = calls.store {

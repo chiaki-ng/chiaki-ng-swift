@@ -287,7 +287,12 @@ extension ConsolesClient {
             return .failure(error)
         }
         do {
-            return try await .success(PairingBridge().pair(request, progress: progress))
+            let paired = try await PairingBridge().pair(request, progress: progress)
+            if case .overInternet = target {
+                // The console is still closing the PSN session the pairing ran over
+                RecentConsoleSessions.shared.finished(paired.hardwareID, overPSN: true)
+            }
+            return .success(paired)
         } catch {
             return .failure(error)
         }
