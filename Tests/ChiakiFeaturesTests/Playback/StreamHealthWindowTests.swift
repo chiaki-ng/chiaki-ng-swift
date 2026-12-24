@@ -215,3 +215,18 @@ import Testing
     ]), controller: "pad", at: 0)
     #expect(report.message.contains("received audio 8 channels (2 active) at 48000 Hz"))
 }
+
+@Test func streamHealthAddsEachFinishedRunOfFrameTimingOnce() {
+    var window = StreamHealthWindow()
+    var stats = RenderStatistics()
+    #expect(!window.report(stats, controller: "pad", at: 5).message.contains("arrival to screen"))
+    stats.presentTiming.sequence = 1
+    stats.presentTiming.meanMilliseconds = 30.25
+    stats.presentTiming.p95Milliseconds = 48.4
+    stats.presentTiming.bestMilliseconds = 19.1
+    stats.presentTiming.intervals = [0, 299, 0, 1]
+    #expect(window.report(stats, controller: "pad", at: 10).message.contains(
+        "arrival to screen mean 30.2 p95 48.4 best 19.1 ms; intervals 8/17/25/33+ ms: 0/299/0/1"
+    ))
+    #expect(!window.report(stats, controller: "pad", at: 15).message.contains("arrival to screen"))
+}

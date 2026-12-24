@@ -51,4 +51,18 @@ typedef struct {
   double markerNits;
   BOOL markerFollowsPointer;
   BOOL markerVisible;
+  uint64_t presentTimingSequence;
+  double presentMeanMilliseconds;
+  double presentP95Milliseconds;
+  double presentBestMilliseconds;
+  NSUInteger presentIntervals8;
+  NSUInteger presentIntervals17;
+  NSUInteger presentIntervals25;
+  NSUInteger presentIntervals33;
+  double presentQueuedMilliseconds;
+  double presentDispatchMilliseconds;
+  double presentGPUWaitMilliseconds;
+  double presentGPUMilliseconds;
+  double presentToScreenMilliseconds;
+  double presentTargetMilliseconds;
 } CNSurfaceStatistics;

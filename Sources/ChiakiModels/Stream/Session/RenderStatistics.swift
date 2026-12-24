@@ -182,6 +182,8 @@ public struct RenderStatistics: Equatable, Sendable {
     public var idleTicks = 0
     /// Presentation deadlines missed.
     public var deadlineMisses = 0
+    /// How long decoded frames took to reach the screen over the last run of 300 presented frames.
+    public var presentTiming = PresentTiming()
     /// The last GPU error, or `0`.
     public var gpuError = 0
     /// Whether the picture is upscaled.
@@ -311,4 +313,38 @@ public struct StreamLightLevels: Equatable, Sendable {
 
     /// Creates levels with nothing measured.
     public init() {}
+}
+
+/// How long decoded frames took to reach the screen over one run of 300 presented frames, from the frame
+/// reaching the surface to the drawable's presented time, and how far apart the presentations landed.
+public struct PresentTiming: Equatable, Sendable {
+    /// Counts up with each finished run; `0` until the first one.
+    public var sequence: UInt64 = 0
+    /// The mean time, in milliseconds.
+    public var meanMilliseconds = 0.0
+    /// The 95th percentile, in milliseconds.
+    public var p95Milliseconds = 0.0
+    /// The fastest frame, in milliseconds.
+    public var bestMilliseconds = 0.0
+    /// Gaps between presentations near 8, 17, 25 and 33 or more milliseconds.
+    public var intervals = [0, 0, 0, 0]
+    /// Mean milliseconds queued, waiting for the render queue, waiting for the GPU, on the GPU, and from the GPU
+    /// finishing to the screen, then from the display tick to the time it asked the frame to be on screen.
+    public var stages = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+    /// Creates an empty measurement.
+    public init() {}
+
+    /// The log text, in the form "arrival to screen mean 30.2 p95 48.4 best 19.1 ms; intervals 8/17/25/33+ ms:
+    /// 0/299/0/1".
+    public var summary: String {
+        String(
+            format: "arrival to screen mean %.1f p95 %.1f best %.1f ms; intervals 8/17/25/33+ ms: %@; "
+                + "stages queued %.1f, render queue %.1f, GPU wait %.1f, GPU %.1f, to screen %.1f ms, "
+                + "tick to target %.1f ms",
+            meanMilliseconds, p95Milliseconds, bestMilliseconds,
+            intervals.map(String.init).joined(separator: "/"),
+            stages[0], stages[1], stages[2], stages[3], stages[4], stages[5]
+        )
+    }
 }

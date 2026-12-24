@@ -24,7 +24,14 @@ class PendingFrames {
     decoded_replaced,
   };
 
-  auto offer(PixelBuffer surface, bool generated) noexcept -> Offer {
+  /// A frame taken for presentation, with when it reached the surface.
+  struct Taken {
+    PixelBuffer surface;
+    double offered{};
+  };
+
+  auto offer(PixelBuffer surface, bool generated, double offered = 0) noexcept
+      -> Offer {
     auto outcome = Offer::queued;
     if (count_ == frames_.size()) {
       std::size_t drop = 0;
@@ -44,20 +51,20 @@ class PendingFrames {
       }
       --count_;
     }
-    frames_[count_] = Frame{std::move(surface), generated};
+    frames_[count_] = Frame{std::move(surface), generated, offered};
     ++count_;
     return outcome;
   }
 
-  auto take() noexcept -> std::optional<PixelBuffer> {
+  auto take() noexcept -> std::optional<Taken> {
     if (count_ == 0) {
       return std::nullopt;
     }
-    auto surface = std::move(frames_[0].surface);
+    Taken taken{std::move(frames_[0].surface), frames_[0].offered};
     frames_[0] = std::move(frames_[1]);
     frames_[1] = Frame{};
     --count_;
-    return surface;
+    return taken;
   }
 
   void clear() noexcept {
@@ -71,6 +78,7 @@ class PendingFrames {
   struct Frame {
     PixelBuffer surface;
     bool generated{};
+    double offered{};
   };
 
   std::array<Frame, 2> frames_{};

@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <utility>
@@ -25,6 +26,7 @@
 #import "LightLevelWindow.hpp"
 #import "Owned.hpp"
 #import "PendingFrames.hpp"
+#import "PresentTiming.hpp"
 #import "UpscalerNetwork.h"
 
 namespace video {
@@ -187,6 +189,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   dispatch_queue_t _renderQueue;
   std::mutex _lock;
   video::PendingFrames _pending;
+  video::PresentTiming _presentTiming;
   BOOL _rendering;
   BOOL _closed;
   BOOL _didPresent;
@@ -719,7 +722,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     if (_closed) {
       return;
     }
-    outcome = _pending.offer(std::move(retained), generated);
+    outcome = _pending.offer(std::move(retained), generated, CACurrentMediaTime());
   }
   switch (outcome) {
     case video::PendingFrames::Offer::queued:
@@ -759,8 +762,10 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     return;
   }
   id<CAMetalDrawable> drawable = update.drawable;
+  const CFTimeInterval ticked = CACurrentMediaTime();
+  const CFTimeInterval target = update.targetPresentationTimestamp;
   dispatch_async(_renderQueue, ^{
-    [self renderDrawable:drawable];
+    [self renderDrawable:drawable ticked:ticked target:target];
   });
 }
 
@@ -773,9 +778,12 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   _rejected.fetch_add(1, std::memory_order_relaxed);
 }
 
-- (void)renderDrawable:(id<CAMetalDrawable>)drawable {
+- (void)renderDrawable:(id<CAMetalDrawable>)drawable
+                ticked:(CFTimeInterval)ticked
+                target:(CFTimeInterval)target {
   @autoreleasepool {
-    std::optional<video::PixelBuffer> taken;
+    const CFTimeInterval started = CACurrentMediaTime();
+    std::optional<video::PendingFrames::Taken> taken;
     BOOL closed = NO;
     {
       const std::lock_guard lock(_lock);
@@ -791,12 +799,20 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     }
     os_signpost_id_t signpost = os_signpost_id_generate(_signposts);
     os_signpost_interval_begin(_signposts, signpost, "Encode");
-    [self render:std::move(*taken) into:drawable];
+    auto stages = std::make_shared<video::FrameStages>();
+    stages->offered = taken->offered;
+    stages->ticked = ticked;
+    stages->target = target;
+    stages->started = started;
+    [self render:std::move(taken->surface) stages:stages into:drawable];
     os_signpost_interval_end(_signposts, signpost, "Encode");
   }
 }
 
-- (void)render:(video::PixelBuffer)owned into:(id<CAMetalDrawable>)drawable {
+- (void)render:(video::PixelBuffer)owned
+        stages:(std::shared_ptr<video::FrameStages>)stages
+          into:(id<CAMetalDrawable>)drawable {
+  auto parts = std::make_shared<std::atomic<int>>(0);
   CVPixelBufferRef surface = owned.get();
   OSType pixel = CVPixelBufferGetPixelFormatType(surface);
   BOOL ten = pixel == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
@@ -973,6 +989,10 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 #else
   [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
     [self notePresented];
+    stages->presented = presented.presentedTime;
+    if (parts->fetch_add(1) == 1) {
+      [self noteStages:*stages];
+    }
   }];
 #endif
   [command presentDrawable:drawable];
@@ -985,12 +1005,18 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   os_signpost_interval_begin(signposts, gpu, "GPU");
   [command addCompletedHandler:^(id<MTLCommandBuffer> finished) {
     os_signpost_interval_end(signposts, gpu, "GPU");
+    stages->gpu_start = finished.GPUStartTime;
+    stages->gpu_end = finished.GPUEndTime;
+    if (parts->fetch_add(1) == 1) {
+      [self noteStages:*stages];
+    }
     [self completed:finished fsrcnn:useFSRCNN lightSlot:lightSlot];
     heldSurface = video::PixelBuffer{};
     heldLuma = video::MetalTexture{};
     heldChroma = video::MetalTexture{};
     [self finishRender];
   }];
+  stages->committed = CACurrentMediaTime();
   [command commit];
 }
 
@@ -1063,6 +1089,21 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     result.markerNits = _light.marker();
     result.markerFollowsPointer = _markerFollowsPointer;
     result.markerVisible = _markerShown || _markerFollowsPointer;
+    const video::PresentTimingSummary timing = _presentTiming.summary();
+    result.presentTimingSequence = timing.sequence;
+    result.presentMeanMilliseconds = timing.mean_ms;
+    result.presentP95Milliseconds = timing.p95_ms;
+    result.presentBestMilliseconds = timing.best_ms;
+    result.presentIntervals8 = timing.intervals[0];
+    result.presentIntervals17 = timing.intervals[1];
+    result.presentIntervals25 = timing.intervals[2];
+    result.presentIntervals33 = timing.intervals[3];
+    result.presentQueuedMilliseconds = timing.stages_ms[0];
+    result.presentDispatchMilliseconds = timing.stages_ms[1];
+    result.presentGPUWaitMilliseconds = timing.stages_ms[2];
+    result.presentGPUMilliseconds = timing.stages_ms[3];
+    result.presentToScreenMilliseconds = timing.stages_ms[4];
+    result.presentTargetMilliseconds = timing.stages_ms[5];
   }
   result.presentationFrameRate = self.presentationFrameRate;
   result.width = self.bounds.size.width;
@@ -1084,6 +1125,11 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   }
 #endif
   return result;
+}
+
+- (void)noteStages:(const video::FrameStages &)stages {
+  const std::lock_guard lock(_lock);
+  _presentTiming.note(stages);
 }
 
 - (void)close {

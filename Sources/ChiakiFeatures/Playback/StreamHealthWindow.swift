@@ -57,6 +57,7 @@ public struct StreamHealthWindow {
     }
 
     private var windowStart: TimeInterval?
+    private var reportedTiming: UInt64 = 0
     private var lastPoll: TimeInterval?
     private var longestGap: TimeInterval = 0
     private var rumbleUpdates = 0
@@ -162,6 +163,10 @@ public struct StreamHealthWindow {
             + "audio \(stats.deliveryLongestAudioMicroseconds / 1000) ms, "
             + "gap \(stats.deliveryLongestGapMicroseconds / 1000) ms; "
             + "rumble updates \(rumbleUpdates); \(inputDelaySummary); \(controller)"
+        if stats.presentTiming.sequence != reportedTiming {
+            reportedTiming = stats.presentTiming.sequence
+            message += "; " + stats.presentTiming.summary
+        }
         if audioGrew || videoGrew || stalled {
             message += "; audio or video problems or a main-thread stall in the last 5 s"
         }

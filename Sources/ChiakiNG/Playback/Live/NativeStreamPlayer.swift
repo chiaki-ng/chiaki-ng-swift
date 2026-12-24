@@ -559,6 +559,19 @@ extension NativeStreamPlayer {
         statistics.replacedFrames = Int(surface.replacedFrames)
         statistics.idleTicks = Int(surface.idleTicks)
         statistics.deadlineMisses = Int(surface.deadlineMisses)
+        statistics.presentTiming.sequence = surface.presentTimingSequence
+        statistics.presentTiming.meanMilliseconds = surface.presentMeanMilliseconds
+        statistics.presentTiming.p95Milliseconds = surface.presentP95Milliseconds
+        statistics.presentTiming.bestMilliseconds = surface.presentBestMilliseconds
+        statistics.presentTiming.intervals = [
+            Int(surface.presentIntervals8), Int(surface.presentIntervals17),
+            Int(surface.presentIntervals25), Int(surface.presentIntervals33)
+        ]
+        statistics.presentTiming.stages = [
+            surface.presentQueuedMilliseconds, surface.presentDispatchMilliseconds,
+            surface.presentGPUWaitMilliseconds, surface.presentGPUMilliseconds,
+            surface.presentToScreenMilliseconds, surface.presentTargetMilliseconds
+        ]
         statistics.gpuError = surface.gpuError
         statistics.spatialUpscaling = surface.spatialUpscaling.boolValue
         statistics.advancedSpatial = surface.advancedSpatial.boolValue
