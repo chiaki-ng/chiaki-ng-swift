@@ -7,11 +7,18 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     /// The window edge the library rail sits on.
     public var railEdge: LibraryRailEdge
 
+    /// Whether the touch library's menu bar slides away after a quiet spell, leaving a handle that brings it
+    /// back.
+    public var hidesMenuAutomatically: Bool
+
     /// Creates settings.
     ///
-    /// - Parameter railEdge: The edge the library rail sits on.
-    public init(railEdge: LibraryRailEdge = .left) {
+    /// - Parameters:
+    ///   - railEdge: The edge the library rail sits on.
+    ///   - hidesMenuAutomatically: Whether the touch library's menu bar hides after a quiet spell.
+    public init(railEdge: LibraryRailEdge = .left, hidesMenuAutomatically: Bool = true) {
         self.railEdge = railEdge
+        self.hidesMenuAutomatically = hidesMenuAutomatically
     }
 
     /// Decodes settings, defaulting anything missing or unreadable.
@@ -21,6 +28,8 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         railEdge = (try? values.decodeIfPresent(LibraryRailEdge.self, forKey: .railEdge)) ?? .left
+        hidesMenuAutomatically = (try? values.decodeIfPresent(Bool.self, forKey: .hidesMenuAutomatically)) ??
+            true
     }
 }
 

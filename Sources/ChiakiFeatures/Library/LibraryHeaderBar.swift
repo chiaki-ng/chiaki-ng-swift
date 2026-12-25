@@ -149,6 +149,11 @@ struct LibraryHeaderBar: View {
         withAnimation(AppMotion.animation(reduced: reduceMotion)) {
             _ = store.send(.sectionSelected(section))
         }
+        // Showing another section clears the library's focus. Consoles and Cloud take it back themselves;
+        // Trophies waits to be asked, as the rail does when it shows a section.
+        if section == .trophies, store.section == .trophies {
+            apply(.content(LibraryContentFocus(.resume)))
+        }
     }
 
     private var alertsButton: some View {
@@ -255,8 +260,8 @@ private struct AccountMenu: View {
 
 /// Shows the library bar and slides it away after a quiet spell, leaving a grab handle that brings it back.
 ///
-/// Touching the bar restarts the countdown; the bar stays pinned while a controller drives the app or the
-/// account controls are expanded.
+/// Touching the bar restarts the countdown; the bar stays pinned while a controller drives the app, the
+/// account controls are expanded or automatic hiding is turned off.
 private struct AutoHidingLibraryBar<Bar: View>: View {
     /// Whether the bar is on screen or collapsed to its handle.
     enum Presence: Hashable {
@@ -288,11 +293,12 @@ private struct AutoHidingLibraryBar<Bar: View>: View {
     @State private var expanded = false
     @State private var settingsHostID = UUID()
     @Environment(\.inputMode) private var inputMode
+    @Environment(\.libraryMenuHidesAutomatically) private var hidesAutomatically
     @Environment(\.topControlsLayout) private var topControlsLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var pinned: Bool {
-        inputMode == .controller || expanded
+        inputMode == .controller || expanded || !hidesAutomatically
     }
 
     var body: some View {

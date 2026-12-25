@@ -14140,6 +14140,40 @@
         }
       }
     },
+    "mobile.interface.hideMenuAutomatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Menu Automatically"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动隐藏菜单"
+          }
+        }
+      }
+    },
+    "mobile.interface.hideMenuAutomaticallyDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slides the menu away after a few seconds without a touch. Tap or pull down its handle to bring it back."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "几秒钟没有触摸后收起菜单。轻点或下拉它的把手即可重新显示。"
+          }
+        }
+      }
+    },
     "mobile.interface.menu" : {
       "extractionState" : "manual",
       "localizations" : {

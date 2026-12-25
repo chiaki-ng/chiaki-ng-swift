@@ -2,7 +2,8 @@ import ChiakiModels
 import ComposableArchitecture
 import SwiftUI
 
-/// The Interface page in the touch library: where the library menu sits and which language the app shows.
+/// The Interface page in the touch library: where the library menu sits, whether it hides by itself and which
+/// language the app shows.
 struct MobileInterfaceSettingsPage: View {
     @Bindable private var store: StoreOf<PersistedSettingFeature<InterfaceSettings>>
     @State private var language = AppLanguageSetting()
@@ -24,6 +25,12 @@ struct MobileInterfaceSettingsPage: View {
                 ) { edge in
                     InterfaceSettingsView.title(edge)
                 }
+                MobileToggleRow(
+                    .mobileInterfaceHideMenuAutomatically,
+                    detail: .mobileInterfaceHideMenuAutomaticallyDetail,
+                    isOn: $store.draft.hidesMenuAutomatically
+                )
+                .accessibilityIdentifier("interface-hide-menu-automatically")
             }
             .disabled(!store.isEditable)
             MobileSettingsGroup(

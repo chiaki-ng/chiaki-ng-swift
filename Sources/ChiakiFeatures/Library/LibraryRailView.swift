@@ -333,6 +333,8 @@ struct LibraryRailView<AccountSheet: View, AlertsPanel: View>: View {
 extension EnvironmentValues {
     /// The window edge the library rail is docked to.
     @Entry var libraryRailEdge = LibraryRailEdge.left
+    /// Whether the touch library's menu bar slides away after a quiet spell.
+    @Entry var libraryMenuHidesAutomatically = true
     /// The height the cloud library's game detail fills.
     @Entry var cloudLibraryHeight: CGFloat = 820
     /// Whether the cloud library sits beside the library rail, so Back moves focus to the rail.

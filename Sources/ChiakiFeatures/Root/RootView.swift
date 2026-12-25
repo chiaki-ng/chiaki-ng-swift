@@ -87,6 +87,7 @@ public struct RootView: View {
         .environment(\.liveLogButtonShown, store.settings.logSettings.showLiveLogButton)
         .environment(\.quitControlShown, showsQuitControl)
         .environment(\.libraryRailEdge, railEdge)
+        .environment(\.libraryMenuHidesAutomatically, store.settings.interface.draft.hidesMenuAutomatically)
         .environment(\.topControlsLayout, topControlsLayout)
         .environment(\.streamMenuShortcut, store.settings.controls.configuration.streamMenuShortcut)
         .environment(\.requestQuit, RequestQuitAction { origin in

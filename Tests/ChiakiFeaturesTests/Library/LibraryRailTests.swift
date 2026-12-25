@@ -140,6 +140,18 @@ private struct EdgeMoves {
     #expect(saved.railEdge == .bottom)
 }
 
+@Test func theMenuHidesAutomaticallyUnlessTurnedOffAndTheChoiceIsSaved() throws {
+    #expect(InterfaceSettings().hidesMenuAutomatically)
+    let older = try JSONDecoder().decode(InterfaceSettings.self, from: Data(#"{"railEdge":"right"}"#.utf8))
+    #expect(older.hidesMenuAutomatically)
+    #expect(older.railEdge == .right)
+    let saved = try JSONDecoder().decode(
+        InterfaceSettings.self,
+        from: JSONEncoder().encode(InterfaceSettings(hidesMenuAutomatically: false))
+    )
+    #expect(!saved.hidesMenuAutomatically)
+}
+
 @Test func railPutsTheLiveLogAfterSettingsWhenItIsTurnedOn() {
     #expect(LibraryRail(sections: [.consoles], showsQuit: true, showsLog: true).stops == [
         .librarySection(.consoles)
