@@ -23,13 +23,14 @@ enum StreamTuning {
         case let .console(route, ps5):
             let value = try await accountService.storage().settings.value(SettingKeys.picture)
             let profile = value.profile(for: route, ps5: ps5)
+            let screenShowsGenerated = await DisplayRefreshRate.showsGeneratedFrames(sourceFPS: profile.fps)
             return StreamTuningConfiguration(
                 presentationFrameRate: value.presentationFrameRate,
                 upscaledOutput: profile.upscaledOutput,
                 upscaler: value.upscaler,
                 nativeHeight: profile.height,
                 sourceFPS: profile.fps,
-                frameGenerationAvailable: [720, 1080].contains(profile.height),
+                frameGenerationAvailable: [720, 1080].contains(profile.height) && screenShowsGenerated,
                 hdrRequested: value.launchCodec(
                     forPS5: ps5,
                     route: route,
@@ -47,12 +48,13 @@ enum StreamTuning {
         case .cloud(let service):
             let value = try await accountService.storage().settings.value(SettingKeys.cloudPicture)
             let height = value.height(for: service)
+            let screenShowsGenerated = await DisplayRefreshRate.showsGeneratedFrames(sourceFPS: 60)
             return StreamTuningConfiguration(
                 presentationFrameRate: value.presentationFrameRate,
                 upscaledOutput: value.output(for: service),
                 upscaler: value.upscaler,
                 nativeHeight: height,
-                frameGenerationAvailable: [720, 1080].contains(height),
+                frameGenerationAvailable: [720, 1080].contains(height) && screenShowsGenerated,
                 videoFit: value.videoFit,
                 adjustments: value.adjustments,
                 reduceBanding: value.reduceBanding,

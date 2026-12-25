@@ -87,6 +87,7 @@ cat > "$app_dir/Info.plist" <<'PLIST'
 <key>CFBundleSupportedPlatforms</key><array><string>SUPPORTED_PLATFORM</string></array>
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UILaunchScreen</key><dict/>
+<key>CADisableMinimumFrameDurationOnPhone</key><true/>
 <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>
 <key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array></dict></dict>
 <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict>

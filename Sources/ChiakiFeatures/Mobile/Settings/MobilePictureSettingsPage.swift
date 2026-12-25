@@ -486,6 +486,12 @@ private struct MobilePictureDisplayGroup: View {
     /// Whether frames are paced for smoothness rather than shown as they arrive, or `nil` to hide the choice.
     var framePacing: Binding<Bool>?
 
+    /// Whether generated frames are offered: at 720p or 1080p, on a screen that refreshes twice as fast as the
+    /// stream.
+    private var generationOffered: Bool {
+        [720, 1080].contains(height) && DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps)
+    }
+
     var body: some View {
         MobileSettingsGroup(.mobilePictureDisplay, footer: footer) {
             MobilePickerRow(
@@ -508,7 +514,7 @@ private struct MobilePictureDisplayGroup: View {
             MobilePickerRow(
                 .mobilePicturePresentationFrameRate,
                 selection: $presentation,
-                choices: [720, 1080].contains(height) || presentation == .generated120
+                choices: generationOffered || presentation == .generated120
                     ? [PresentationFrameRate.source, .generated120]
                     : [.source]
             ) { rate in

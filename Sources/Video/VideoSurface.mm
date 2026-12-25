@@ -180,9 +180,27 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 
 @end
 
+#if !TARGET_OS_OSX
+/// The target of the refresh rate hint, whose ticks do nothing: the link only tells the system the
+/// rate.
+@interface CNRefreshRateHintTarget : NSObject
+- (void)tick:(CADisplayLink *)link;
+@end
+
+@implementation CNRefreshRateHintTarget
+- (void)tick:(CADisplayLink *)link {
+}
+@end
+#endif
+
 @implementation CNVideoSurface {
   CAMetalLayer *_metal;
   CNDisplayLinkThread *_displayLink;
+#if !TARGET_OS_OSX
+  // Main thread only: outside paced presentation, asks the system to refresh the screen at the
+  // stream's rate. Without it, frames drawn on arrival can land on every other refresh.
+  CADisplayLink *_refreshRateHint;
+#endif
   std::atomic<NSInteger> _presentationFrameRate;
   std::atomic<NSInteger> _presentationMode;
   // Guarded by _lock: a display link is attached to the layer, so nextDrawable must not be called.
@@ -408,7 +426,41 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   self.layer = _metal;
 #endif
   _presentationFrameRate.store(60, std::memory_order_relaxed);
+  [self updateRefreshRateHint];
   return self;
+}
+
+/// Starts, retunes or stops the refresh rate hint on the main thread to match the presentation
+/// mode and frame rate: it runs only outside paced presentation, where no display link sets the
+/// rate.
+- (void)updateRefreshRateHint {
+#if !TARGET_OS_OSX
+  dispatch_async(dispatch_get_main_queue(), ^{
+    BOOL wanted = NO;
+    {
+      const std::lock_guard lock(self->_lock);
+      wanted = !self->_closed &&
+               self->_presentationMode.load(std::memory_order_relaxed) != CNPresentationModePaced;
+    }
+    if (!wanted) {
+      [self->_refreshRateHint invalidate];
+      self->_refreshRateHint = nil;
+      return;
+    }
+    const float rate =
+        static_cast<float>(self->_presentationFrameRate.load(std::memory_order_relaxed));
+    if (!self->_refreshRateHint) {
+      CNRefreshRateHintTarget *target = [CNRefreshRateHintTarget new];
+      self->_refreshRateHint = [CADisplayLink displayLinkWithTarget:target
+                                                           selector:@selector(tick:)];
+      [self->_refreshRateHint addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    // At least the stream's rate, and as fast as the screen goes, so a frame drawn on arrival
+    // waits as little as it can for a refresh. The system holds it to what the screen can do.
+    self->_refreshRateHint.preferredFrameRateRange =
+        CAFrameRateRangeMake(rate, std::max(rate, 120.0f), std::max(rate, 120.0f));
+  });
+#endif
 }
 
 - (CNDisplayLinkThread *)startDisplayLink {
@@ -436,6 +488,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 #if TARGET_OS_OSX
   _metal.displaySyncEnabled = mode != CNPresentationModeImmediate;
 #endif
+  [self updateRefreshRateHint];
   // The render queue is where nextDrawable is called, so attaching or removing the display link
   // there never overlaps a drawable request.
   dispatch_async(_renderQueue, ^{
@@ -483,6 +536,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   [displayLink performWithLink:^(CAMetalDisplayLink *link) {
     link.preferredFrameRateRange = CAFrameRateRangeMake(bounded, bounded, bounded);
   }];
+  [self updateRefreshRateHint];
 }
 
 - (NSInteger)presentationFrameRate {
@@ -1257,10 +1311,17 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     _displayLink = nil;
   }
   [displayLink close];
+  [self updateRefreshRateHint];
 }
 
 - (void)dealloc {
   [_displayLink close];
+#if !TARGET_OS_OSX
+  CADisplayLink *hint = _refreshRateHint;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [hint invalidate];
+  });
+#endif
 }
 
 @end
