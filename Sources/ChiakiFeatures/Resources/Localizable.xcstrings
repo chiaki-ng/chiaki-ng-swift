@@ -15239,6 +15239,74 @@
         }
       }
     },
+    "mobile.picture.frameDelivery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame Delivery"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帧传送方式"
+          }
+        }
+      }
+    },
+    "mobile.picture.frameDeliveryDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowest latency shows each frame as soon as it arrives. Smoother holds a frame that arrives early until the next refresh, evening out uneven arrival but adding about a frame of delay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“最低延迟”会在每一帧到达后尽快显示。“更平滑”会将提前到达的帧保留到下一次刷新，使不均匀到达的画面更均匀，但会增加约一帧的延迟。"
+          }
+        }
+      }
+    },
+    "mobile.picture.frameDeliveryLowestLatency" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowest Latency"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最低延迟"
+          }
+        }
+      }
+    },
+    "mobile.picture.frameDeliverySmoother" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smoother"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更平滑"
+          }
+        }
+      }
+    },
     "mobile.picture.frameGenerationFooter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39225,6 +39293,91 @@
         }
       }
     },
+    "settings.picture.frameDelivery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame delivery"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帧传送方式"
+          }
+        }
+      }
+    },
+    "settings.picture.frameDeliveryFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowest latency shows each frame as soon as it arrives. Smoother holds a frame that arrives early until the next refresh, evening out uneven arrival but adding about a frame of delay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“最低延迟”会在每一帧到达后尽快显示。“更平滑”会将提前到达的帧保留到下一次刷新，使不均匀到达的画面更均匀，但会增加约一帧的延迟。"
+          }
+        }
+      }
+    },
+    "settings.picture.frameDeliveryLowestLatency" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowest latency"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最低延迟"
+          }
+        }
+      }
+    },
+    "settings.picture.frameDeliverySmoother" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smoother"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更平滑"
+          }
+        }
+      }
+    },
+    "settings.picture.frameDeliveryVsyncFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowest latency shows each frame as soon as it arrives. Smoother holds a frame that arrives early until the next refresh, evening out uneven arrival but adding about a frame of delay. Smoother needs V-Sync."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“最低延迟”会在每一帧到达后尽快显示。“更平滑”会将提前到达的帧保留到下一次刷新，使不均匀到达的画面更均匀，但会增加约一帧的延迟。“更平滑”需要开启垂直同步。"
+          }
+        }
+      }
+    },
     "settings.picture.frameGenerationFooter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39952,6 +40105,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于画面采集"
+          }
+        }
+      }
+    },
+    "settings.picture.vsync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V-Sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "垂直同步"
+          }
+        }
+      }
+    },
+    "settings.picture.vsyncFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off shows each frame the moment it arrives, for the lowest delay; fast camera turns can tear on a screen running at a fixed 60 Hz. On waits for the screen's refresh, which avoids tearing but adds delay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭时每一帧到达后立即显示，延迟最低；在以固定 60 Hz 运行的屏幕上快速转动镜头时可能出现画面撕裂。开启后会等待屏幕刷新再显示，可避免撕裂，但会增加延迟。"
           }
         }
       }

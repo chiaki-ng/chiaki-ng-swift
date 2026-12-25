@@ -51,6 +51,15 @@ private struct CloudPictureSettingsForm: View {
     /// present.
     let savedBandwidth: CloudSavedBandwidth?
 
+    /// The V-Sync toggle, which only a Mac has: iPhone and iPad always wait for the refresh.
+    private var vsync: Binding<Bool>? {
+        #if os(macOS)
+            $store.draft.vsync
+        #else
+            nil
+        #endif
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             FocusableSegments(
@@ -95,7 +104,9 @@ private struct CloudPictureSettingsForm: View {
                     ? $store.draft.upscaledOutput
                     : $store.draft.psNowUpscaledOutput,
                 upscaler: $store.draft.upscaler,
-                presentation: $store.draft.presentationFrameRate
+                presentation: $store.draft.presentationFrameRate,
+                vsync: vsync,
+                framePacing: $store.draft.framePacing
             )
             PictureColourGroup(
                 adjustments: $store.draft.adjustments,

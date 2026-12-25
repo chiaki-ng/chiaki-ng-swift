@@ -391,6 +391,7 @@ static const uint32_t CNRumblePending = 1u << 16;
   CNFrameInterpolationClient *_frameInterpolation;
   NSInteger _sourceFrameRate;
   BOOL _frameGenerationEnabled;
+  CNPresentationMode _presentationMode;
   NSInteger _requestedHeight;
   NSInteger _requestedFPS;
   NSInteger _requestedBitrate;
@@ -678,6 +679,18 @@ static const uint32_t CNRumblePending = 1u << 16;
   _frameGenerationEnabled = enabled;
   _surface.presentationFrameRate = self.sourceFrameRate * (enabled ? 2 : 1);
   [_frameInterpolation setEnabled:enabled];
+  [self applyPresentationMode];
+}
+- (void)setPresentationMode:(CNPresentationMode)mode {
+  _presentationMode = mode;
+  [self applyPresentationMode];
+}
+- (CNPresentationMode)presentationMode {
+  return _presentationMode;
+}
+/// Generated frames sit between decoded ones, so they need refresh ticks to space them out.
+- (void)applyPresentationMode {
+  _surface.presentationMode = _frameGenerationEnabled ? CNPresentationModePaced : _presentationMode;
 }
 - (BOOL)frameGenerationEnabled {
   return _frameGenerationEnabled;
@@ -862,6 +875,12 @@ static const uint32_t CNRumblePending = 1u << 16;
   _hapticAudioQueue =
       dispatch_queue_create("io.streetpea.chiaki.haptic-audio", DISPATCH_QUEUE_SERIAL);
   _surface = [[CNVideoSurface alloc] initWithShader:shader fsrcnnWeights:fsrcnnWeights];
+#if TARGET_OS_OSX
+  _presentationMode = CNPresentationModeImmediate;
+#else
+  _presentationMode = CNPresentationModeSynced;
+#endif
+  [self applyPresentationMode];
   if (!_surface) {
     return nil;
   }

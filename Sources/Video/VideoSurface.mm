@@ -65,6 +65,8 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 - (instancetype)initWithLink:(CAMetalDisplayLink *)link;
 - (void)performWithLink:(void (^)(CAMetalDisplayLink *link))block;
 - (void)close;
+/// Closes the link and returns once it is invalidated, so the layer can hand out drawables again.
+- (void)closeAndWait;
 @end
 
 @implementation CNDisplayLinkThread {
@@ -74,6 +76,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   CFRunLoopRef _runLoop;
   BOOL _closed;
   BOOL _finished;
+  dispatch_semaphore_t _invalidated;
 }
 
 - (instancetype)initWithLink:(CAMetalDisplayLink *)link {
@@ -82,6 +85,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     return nil;
   }
   _link = link;
+  _invalidated = dispatch_semaphore_create(0);
   _thread = [[NSThread alloc] initWithTarget:self selector:@selector(run) object:nil];
   _thread.name = @"io.github.chiaki-ng.display-link";
   _thread.qualityOfService = NSQualityOfServiceUserInteractive;
@@ -94,6 +98,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   if (_closed) {
     _link.delegate = nil;
     [_link invalidate];
+    dispatch_semaphore_signal(_invalidated);
     return NO;
   }
   NSRunLoop *runLoop = NSRunLoop.currentRunLoop;
@@ -153,9 +158,16 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   CFRelease(runLoop);
 }
 
+- (void)closeAndWait {
+  [self close];
+  dispatch_semaphore_wait(_invalidated, DISPATCH_TIME_FOREVER);
+  dispatch_semaphore_signal(_invalidated);
+}
+
 - (void)finish {
   _link.delegate = nil;
   [_link invalidate];
+  dispatch_semaphore_signal(_invalidated);
   _finished = YES;
   CFRunLoopStop(CFRunLoopGetCurrent());
 }
@@ -172,6 +184,9 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   CAMetalLayer *_metal;
   CNDisplayLinkThread *_displayLink;
   std::atomic<NSInteger> _presentationFrameRate;
+  std::atomic<NSInteger> _presentationMode;
+  // Guarded by _lock: a display link is attached to the layer, so nextDrawable must not be called.
+  BOOL _linkAttached;
   os_log_t _signposts;
   id<MTLCommandQueue> _queue;
   id<MTLComputePipelineState> _pipeline;
@@ -384,6 +399,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 #if TARGET_OS_OSX
   _metal.displaySyncEnabled = YES;
 #endif
+  _presentationMode.store(CNPresentationModeSynced, std::memory_order_relaxed);
   const auto space = video::Owned<CGColorSpaceRef>::adopting(
       CGColorSpaceCreateWithName(kCGColorSpaceExtendedLinearSRGB));
   _metal.colorspace = space.get();
@@ -391,19 +407,80 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   self.wantsLayer = YES;
   self.layer = _metal;
 #endif
+  _presentationFrameRate.store(60, std::memory_order_relaxed);
+  return self;
+}
+
+- (CNDisplayLinkThread *)startDisplayLink {
+  const NSInteger rate = _presentationFrameRate.load(std::memory_order_relaxed);
   CAMetalDisplayLink *link = [[CAMetalDisplayLink alloc] initWithMetalLayer:_metal];
   link.delegate = self;
   link.preferredFrameLatency = 1;
-  link.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
-  _presentationFrameRate.store(60, std::memory_order_relaxed);
-  _displayLink = [[CNDisplayLinkThread alloc] initWithLink:link];
-  return self;
+  link.preferredFrameRateRange = CAFrameRateRangeMake(rate, rate, rate);
+  return [[CNDisplayLinkThread alloc] initWithLink:link];
+}
+
+- (void)setPresentationMode:(CNPresentationMode)mode {
+#if !TARGET_OS_OSX
+  if (mode == CNPresentationModeImmediate) {
+    mode = CNPresentationModeSynced;
+  }
+#endif
+  {
+    const std::lock_guard lock(_lock);
+    if (_presentationMode.load(std::memory_order_relaxed) == mode || _closed) {
+      return;
+    }
+    _presentationMode.store(mode, std::memory_order_relaxed);
+  }
+#if TARGET_OS_OSX
+  _metal.displaySyncEnabled = mode != CNPresentationModeImmediate;
+#endif
+  // The render queue is where nextDrawable is called, so attaching or removing the display link
+  // there never overlaps a drawable request.
+  dispatch_async(_renderQueue, ^{
+    [self attachDisplayLinkIfPaced];
+  });
+}
+
+/// Starts or stops the display link to match the presentation mode. Runs on the render queue.
+- (void)attachDisplayLinkIfPaced {
+  CNDisplayLinkThread *stopping = nil;
+  {
+    const std::lock_guard lock(_lock);
+    const BOOL paced = _presentationMode.load(std::memory_order_relaxed) == CNPresentationModePaced;
+    if (_closed || paced == (_displayLink != nil)) {
+      return;
+    }
+    if (paced) {
+      _linkAttached = YES;
+      _displayLink = [self startDisplayLink];
+      return;
+    }
+    stopping = _displayLink;
+    _displayLink = nil;
+  }
+  [stopping closeAndWait];
+  {
+    const std::lock_guard lock(_lock);
+    _linkAttached = NO;
+  }
+  [self renderOnArrival];
+}
+
+- (CNPresentationMode)presentationMode {
+  return static_cast<CNPresentationMode>(_presentationMode.load(std::memory_order_relaxed));
 }
 
 - (void)setPresentationFrameRate:(NSInteger)frameRate {
   NSInteger bounded = frameRate >= 120 ? 120 : (frameRate >= 60 ? 60 : 30);
   _presentationFrameRate.store(bounded, std::memory_order_relaxed);
-  [_displayLink performWithLink:^(CAMetalDisplayLink *link) {
+  CNDisplayLinkThread *displayLink = nil;
+  {
+    const std::lock_guard lock(_lock);
+    displayLink = _displayLink;
+  }
+  [displayLink performWithLink:^(CAMetalDisplayLink *link) {
     link.preferredFrameRateRange = CAFrameRateRangeMake(bounded, bounded, bounded);
   }];
 }
@@ -735,6 +812,40 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
       _replacedFrames.fetch_add(1, std::memory_order_relaxed);
       break;
   }
+  [self renderOnArrival];
+}
+
+/// Outside paced presentation, draws the oldest waiting frame now unless one is still being drawn,
+/// whose completion calls this again.
+- (void)renderOnArrival {
+  if (_presentationMode.load(std::memory_order_relaxed) == CNPresentationModePaced) {
+    return;
+  }
+  {
+    const std::lock_guard lock(_lock);
+    if (_closed || _rendering || _pending.empty() ||
+        _presentationMode.load(std::memory_order_relaxed) == CNPresentationModePaced) {
+      return;
+    }
+    _rendering = YES;
+  }
+  const CFTimeInterval arrived = CACurrentMediaTime();
+  dispatch_async(_renderQueue, ^{
+    BOOL attached = NO;
+    {
+      const std::lock_guard lock(self->_lock);
+      attached = self->_linkAttached;
+      if (attached) {
+        self->_rendering = NO;
+      }
+    }
+    if (attached) {
+      // The display link draws instead, or hands back the layer and calls this again.
+      return;
+    }
+    id<CAMetalDrawable> drawable = [self->_metal nextDrawable];
+    [self renderDrawable:drawable ticked:arrived target:0];
+  });
 }
 
 - (void)metalDisplayLink:(CAMetalDisplayLink *)link needsUpdate:(CAMetalDisplayLinkUpdate *)update {
@@ -770,8 +881,11 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 }
 
 - (void)finishRender {
-  const std::lock_guard lock(_lock);
-  _rendering = NO;
+  {
+    const std::lock_guard lock(_lock);
+    _rendering = NO;
+  }
+  [self renderOnArrival];
 }
 
 - (void)countRejected {
@@ -1106,6 +1220,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     result.presentTargetMilliseconds = timing.stages_ms[5];
   }
   result.presentationFrameRate = self.presentationFrameRate;
+  result.presentationMode = self.presentationMode;
   result.width = self.bounds.size.width;
   result.height = self.bounds.size.height;
   result.attached = self.window != nil;
@@ -1133,10 +1248,15 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 }
 
 - (void)close {
-  [_displayLink close];
-  const std::lock_guard lock(_lock);
-  _closed = YES;
-  _pending.clear();
+  CNDisplayLinkThread *displayLink = nil;
+  {
+    const std::lock_guard lock(_lock);
+    _closed = YES;
+    _pending.clear();
+    displayLink = _displayLink;
+    _displayLink = nil;
+  }
+  [displayLink close];
 }
 
 - (void)dealloc {

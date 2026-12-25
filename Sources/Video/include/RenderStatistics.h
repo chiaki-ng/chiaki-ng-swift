@@ -32,6 +32,8 @@ typedef struct {
   double referenceWhiteNits;
   double gpuMilliseconds;
   NSInteger presentationFrameRate;
+  /// The CNPresentationMode frames are shown with.
+  NSInteger presentationMode;
   NSInteger diagnosticMode;
   double width;
   double height;

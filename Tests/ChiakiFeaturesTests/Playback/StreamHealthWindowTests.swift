@@ -230,3 +230,23 @@ import Testing
     ))
     #expect(!window.report(stats, controller: "pad", at: 15).message.contains("arrival to screen"))
 }
+
+@Test func streamHealthSaysHowFramesReachTheScreen() {
+    var window = StreamHealthWindow()
+    var stats = RenderStatistics()
+    stats.presentation = .immediate
+    #expect(window.report(stats, controller: "pad", at: 5).message
+        .contains("frames shown on arrival without V-Sync"))
+    stats.presentation = .paced
+    stats.presentationFrameRate = 60
+    #expect(window.report(stats, controller: "pad", at: 10).message
+        .contains("frames shown paced to refresh ticks at 60 fps"))
+}
+
+@Test func frameTimingLeavesOutTickTargetsWithoutTicks() {
+    var timing = PresentTiming()
+    timing.stages = [0, 0, 0.8, 1.6, 0.7, 0]
+    #expect(!timing.summary.contains("tick to target"))
+    timing.stages[5] = 16.1
+    #expect(timing.summary.hasSuffix(", tick to target 16.1 ms"))
+}

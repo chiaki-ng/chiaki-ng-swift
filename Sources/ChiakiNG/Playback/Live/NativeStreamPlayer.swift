@@ -386,6 +386,13 @@ final class NativeStreamPlayer: StreamPlayer {
 }
 
 extension NativeStreamPlayer {
+    /// Sets when decoded frames reach the screen.
+    ///
+    /// - Parameter timing: The timing V-Sync and frame pacing chose.
+    func apply(_ timing: PresentationTiming) {
+        native.presentationMode = CNPresentationMode(rawValue: timing.rawValue) ?? .synced
+    }
+
     /// Applies picture and sound settings the stream menu changed.
     ///
     /// - Parameter tuning: The settings.
@@ -422,6 +429,7 @@ extension NativeStreamPlayer {
             displaySupportsHDR: DisplayDynamicRange.supportsHDR
         )
         apply(picture.adjustments, reduceBanding: picture.reduceBanding)
+        apply(picture.presentationTiming)
         configure(
             output: profile.upscaledOutput,
             upscaler: picture.upscaler,
@@ -589,6 +597,7 @@ extension NativeStreamPlayer {
         statistics.referenceWhiteNits = surface.referenceWhiteNits
         statistics.gpuMilliseconds = surface.gpuMilliseconds
         statistics.presentationFrameRate = surface.presentationFrameRate
+        statistics.presentation = PresentationTiming(rawValue: surface.presentationMode) ?? .synced
         statistics.displayMaximumFPS = surface.displayMaximumFPS
         statistics.displayMaximumEDR = surface.displayMaximumEDR
         statistics.displayPotentialEDR = surface.displayPotentialEDR

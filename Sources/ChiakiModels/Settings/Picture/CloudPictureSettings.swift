@@ -59,6 +59,19 @@ public struct CloudPictureSettings: Codable, Equatable, Sendable {
     /// Whether a debanding pass is applied.
     public var reduceBanding = true
 
+    /// Whether a Mac waits for the screen's refresh to show each frame. Off shows frames as they arrive,
+    /// which is quicker but can tear; iPhone and iPad always wait.
+    public var vsync = false
+
+    /// Whether frames that arrive early wait for a refresh tick, smoothing uneven arrival at the cost of
+    /// delay. A Mac only paces with V-Sync on.
+    public var framePacing = false
+
+    /// When frames reach the screen with these settings on this platform.
+    public var presentationTiming: PresentationTiming {
+        PresentationTiming(vsync: vsync, framePacing: framePacing)
+    }
+
     /// When screenshots and clips taken in a PS5 cloud game are saved to this Mac.
     public var captureSaving = CloudCaptureSaving.followPlayStation
 
@@ -108,6 +121,8 @@ public struct CloudPictureSettings: Codable, Equatable, Sendable {
         videoFit = try values.decodeIfPresent(VideoFit.self, forKey: .videoFit) ?? .init()
         adjustments = try values.decodeIfPresent(PictureAdjustments.self, forKey: .adjustments) ?? .init()
         reduceBanding = try values.decodeIfPresent(Bool.self, forKey: .reduceBanding) ?? true
+        vsync = try values.decodeIfPresent(Bool.self, forKey: .vsync) ?? false
+        framePacing = try values.decodeIfPresent(Bool.self, forKey: .framePacing) ?? false
         presentationFrameRate = try values
             .decodeIfPresent(PresentationFrameRate.self, forKey: .presentationFrameRate) ?? .source
         if let saving = try? values.decodeIfPresent(CloudCaptureSaving.self, forKey: .captureSaving) {

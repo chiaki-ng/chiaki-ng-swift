@@ -218,6 +218,8 @@ public struct RenderStatistics: Equatable, Sendable {
     public var gpuMilliseconds = 0.0
     /// The presentation frame rate.
     public var presentationFrameRate = 0
+    /// When frames reach the screen.
+    public var presentation = PresentationTiming.synced
     /// The display's maximum refresh rate.
     public var displayMaximumFPS = 0
     /// The display's current EDR headroom.
@@ -336,15 +338,17 @@ public struct PresentTiming: Equatable, Sendable {
     public init() {}
 
     /// The log text, in the form "arrival to screen mean 30.2 p95 48.4 best 19.1 ms; intervals 8/17/25/33+ ms:
-    /// 0/299/0/1".
+    /// 0/299/0/1", then the stages; how far ahead refresh ticks aimed is left out when frames had no ticks.
     public var summary: String {
-        String(
+        let text = String(
             format: "arrival to screen mean %.1f p95 %.1f best %.1f ms; intervals 8/17/25/33+ ms: %@; "
-                + "stages queued %.1f, render queue %.1f, GPU wait %.1f, GPU %.1f, to screen %.1f ms, "
-                + "tick to target %.1f ms",
+                + "stages queued %.1f, render queue %.1f, GPU wait %.1f, GPU %.1f, to screen %.1f ms",
             meanMilliseconds, p95Milliseconds, bestMilliseconds,
             intervals.map(String.init).joined(separator: "/"),
-            stages[0], stages[1], stages[2], stages[3], stages[4], stages[5]
+            stages[0], stages[1], stages[2], stages[3], stages[4]
         )
+        return stages[5] > 0
+            ? text + String(format: ", tick to target %.1f ms", stages[5])
+            : text
     }
 }

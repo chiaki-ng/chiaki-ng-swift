@@ -99,9 +99,22 @@ public struct PictureSettings: Codable, Equatable, Sendable {
     /// Whether streams open full screen.
     public var fullScreenStreams = false
 
+    /// Whether a Mac waits for the screen's refresh to show each frame. Off shows frames as they arrive,
+    /// which is quicker but can tear; iPhone and iPad always wait.
+    public var vsync = false
+
+    /// Whether frames that arrive early wait for a refresh tick, smoothing uneven arrival at the cost of
+    /// delay. A Mac only paces with V-Sync on.
+    public var framePacing = false
+
+    /// When frames reach the screen with these settings on this platform.
+    public var presentationTiming: PresentationTiming {
+        PresentationTiming(vsync: vsync, framePacing: framePacing)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case local, remote, upscaler, presentationFrameRate, localPS5Codec, remotePS5Codec, localPS5HDR,
-             remotePS5HDR, videoFit, adjustments, reduceBanding, fullScreenStreams
+             remotePS5HDR, videoFit, adjustments, reduceBanding, fullScreenStreams, vsync, framePacing
     }
 
     private enum LegacyKeys: String, CodingKey {
@@ -146,6 +159,8 @@ public struct PictureSettings: Codable, Equatable, Sendable {
         adjustments = try values.decodeIfPresent(PictureAdjustments.self, forKey: .adjustments) ?? .init()
         reduceBanding = try values.decodeIfPresent(Bool.self, forKey: .reduceBanding) ?? true
         fullScreenStreams = try values.decodeIfPresent(Bool.self, forKey: .fullScreenStreams) ?? false
+        vsync = try values.decodeIfPresent(Bool.self, forKey: .vsync) ?? false
+        framePacing = try values.decodeIfPresent(Bool.self, forKey: .framePacing) ?? false
     }
 
     /// The settings with every profile and adjustment brought back within range.

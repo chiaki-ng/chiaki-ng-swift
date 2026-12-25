@@ -30,6 +30,8 @@ typedef struct {
 @property(nonatomic) CNVideoUpscaler videoUpscaler;
 @property(nonatomic) NSInteger targetOutputHeight;
 @property(nonatomic) NSInteger presentationFrameRate;
+/// When decoded frames reach the screen; CNPresentationModeSynced until set.
+@property(nonatomic) CNPresentationMode presentationMode;
 @property(nonatomic) CNVideoDiagnosticMode videoDiagnosticMode;
 @property(nonatomic) CNPictureAdjustment pictureAdjustment;
 @property(nonatomic, readonly) CGPoint lightMarker;

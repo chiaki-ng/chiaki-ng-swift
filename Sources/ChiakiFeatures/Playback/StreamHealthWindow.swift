@@ -120,6 +120,12 @@ public struct StreamHealthWindow {
         )
     }
 
+    private func presentation(_ stats: RenderStatistics) -> String {
+        stats.presentation == .paced
+            ? "\(stats.presentation.logDescription) at \(stats.presentationFrameRate) fps"
+            : stats.presentation.logDescription
+    }
+
     /// Summarises the window and starts the next one.
     ///
     /// - Parameters:
@@ -156,7 +162,7 @@ public struct StreamHealthWindow {
             + "replaced +\(growth[\.replacedFrames] ?? 0), rejected +\(growth[\.rejected] ?? 0), "
             + "no drawable +\(growth[\.noDrawable] ?? 0), deadline misses +\(growth[\.deadlineMisses] ?? 0), "
             + "idle refreshes +\(growth[\.idleTicks] ?? 0), decoder failures +\(growth[\.decoderFailures] ?? 0), "
-            + "GPU \(String(format: "%.1f", stats.gpuMilliseconds)) ms at \(stats.presentationFrameRate) fps; "
+            + "GPU \(String(format: "%.1f", stats.gpuMilliseconds)) ms, frames shown \(presentation(stats)); "
             + "delivery slow video +\(growth[\.deliverySlowVideo] ?? 0), "
             + "slow audio +\(growth[\.deliverySlowAudio] ?? 0), gaps +\(growth[\.deliveryGaps] ?? 0), "
             + "longest video \(stats.deliveryLongestVideoMicroseconds / 1000) ms, "

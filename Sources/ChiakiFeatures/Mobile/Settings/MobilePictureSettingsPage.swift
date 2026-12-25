@@ -113,7 +113,8 @@ private struct MobileConsolePictureForm: View {
                     route: routeChoice.route,
                     displaySupportsHDR: DisplayDynamicRange.supportsHDR
                 ) == .hevcHDR,
-                fullScreen: fullScreenStreams
+                fullScreen: fullScreenStreams,
+                framePacing: $store.draft.framePacing
             )
             .disabled(!store.isEditable)
             MobilePictureColourGroup(
@@ -278,7 +279,8 @@ private struct MobileCloudPictureFields: View {
                     ? $store.draft.upscaledOutput
                     : $store.draft.psNowUpscaledOutput,
                 upscaler: $store.draft.upscaler,
-                presentation: $store.draft.presentationFrameRate
+                presentation: $store.draft.presentationFrameRate,
+                framePacing: $store.draft.framePacing
             )
             .disabled(!store.isEditable)
             MobilePictureColourGroup(
@@ -481,6 +483,9 @@ private struct MobilePictureDisplayGroup: View {
     /// The full screen streaming switch's binding, or `nil` to hide the switch.
     var fullScreen: Binding<Bool>?
 
+    /// Whether frames are paced for smoothness rather than shown as they arrive, or `nil` to hide the choice.
+    var framePacing: Binding<Bool>?
+
     var body: some View {
         MobileSettingsGroup(.mobilePictureDisplay, footer: footer) {
             MobilePickerRow(
@@ -518,6 +523,19 @@ private struct MobilePictureDisplayGroup: View {
                     isOn: fullScreen
                 )
                 .accessibilityIdentifier("picture-full-screen")
+            }
+            if let framePacing {
+                MobilePickerRow(
+                    .mobilePictureFrameDelivery,
+                    detail: .mobilePictureFrameDeliveryDetail,
+                    selection: framePacing,
+                    choices: [false, true]
+                ) { paced in
+                    paced
+                        ? .mobilePictureFrameDeliverySmoother
+                        : .mobilePictureFrameDeliveryLowestLatency
+                }
+                .accessibilityIdentifier("picture-frame-delivery")
             }
         }
     }

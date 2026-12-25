@@ -93,7 +93,9 @@ struct PictureSettingsView: View {
                     route: routeChoice.route,
                     displaySupportsHDR: DisplayDynamicRange.supportsHDR
                 ) == .hevcHDR,
-                fullScreen: fullScreenStreams
+                fullScreen: fullScreenStreams,
+                vsync: vsync,
+                framePacing: $store.draft.framePacing
             )
             PictureColourGroup(
                 adjustments: $store.draft.adjustments,
@@ -107,6 +109,15 @@ struct PictureSettingsView: View {
         .onAppear {
             store.send(.appeared)
         }
+    }
+
+    /// The V-Sync toggle, which only a Mac has: iPhone and iPad always wait for the refresh.
+    private var vsync: Binding<Bool>? {
+        #if os(macOS)
+            $store.draft.vsync
+        #else
+            nil
+        #endif
     }
 
     private func profile<Value>(_ key: WritableKeyPath<StreamProfile, Value>) -> Binding<Value> {

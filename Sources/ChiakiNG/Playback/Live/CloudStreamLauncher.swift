@@ -117,6 +117,7 @@ final class CloudStreamLauncher {
     ) async -> LiveStreamSession {
         let service = request.title.service.rawValue
         player.apply(picture.adjustments, reduceBanding: picture.reduceBanding)
+        player.apply(picture.presentationTiming)
         let sound = await settings.sound()
         player.apply(sound, audio3DAvailable: PlayBridge.supportsAudio3D(
             request.title.service == .psCloud

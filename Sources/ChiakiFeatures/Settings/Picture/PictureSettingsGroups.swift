@@ -265,6 +265,10 @@ public struct PictureDisplayGroup: View {
     public var hdr: Bool
     /// The full screen streaming toggle's binding, or `nil` to hide the toggle.
     public var fullScreen: Binding<Bool>?
+    /// The V-Sync toggle's binding, or `nil` to hide it.
+    public var vsync: Binding<Bool>?
+    /// Whether frames are paced for smoothness rather than shown as they arrive, or `nil` to hide the choice.
+    public var framePacing: Binding<Bool>?
 
     /// Creates a picture display group.
     ///
@@ -276,6 +280,9 @@ public struct PictureDisplayGroup: View {
     ///   - presentation: Whether frames are presented at the native rate or doubled by frame generation.
     ///   - hdr: Whether the stream is HDR, which shows that frame generation does not apply.
     ///   - fullScreen: The full screen streaming toggle's binding, or `nil` to hide the toggle.
+    ///   - vsync: The V-Sync toggle's binding, or `nil` to hide it.
+    ///   - framePacing: Whether frames are paced for smoothness rather than shown as they arrive, or `nil` to
+    ///     hide the choice.
     public init(
         height: Int,
         fps: Int,
@@ -283,7 +290,9 @@ public struct PictureDisplayGroup: View {
         upscaler: Binding<VideoUpscaler>,
         presentation: Binding<PresentationFrameRate>,
         hdr: Bool = false,
-        fullScreen: Binding<Bool>? = nil
+        fullScreen: Binding<Bool>? = nil,
+        vsync: Binding<Bool>? = nil,
+        framePacing: Binding<Bool>? = nil
     ) {
         self.height = height
         self.fps = fps
@@ -292,6 +301,21 @@ public struct PictureDisplayGroup: View {
         _presentation = presentation
         self.hdr = hdr
         self.fullScreen = fullScreen
+        self.vsync = vsync
+        self.framePacing = framePacing
+    }
+
+    /// The frame delivery the picker shows: Lowest latency while V-Sync is off, which is what applies then,
+    /// keeping the saved choice for when V-Sync comes back on.
+    private func shownFramePacing(_ framePacing: Binding<Bool>) -> Binding<Bool> {
+        Binding(
+            get: {
+                framePacing.wrappedValue && vsync?.wrappedValue != false
+            },
+            set: { paced in
+                framePacing.wrappedValue = paced
+            }
+        )
     }
 
     public var body: some View {
@@ -333,6 +357,28 @@ public struct PictureDisplayGroup: View {
                 Text(.settingsPictureFullScreenFooter)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let vsync {
+                Divider()
+                Toggle(.settingsPictureVsync, isOn: vsync)
+                    .accessibilityIdentifier("picture-vsync")
+                Text(.settingsPictureVsyncFooter)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let framePacing {
+                Divider()
+                SettingsRow(.settingsPictureFrameDelivery) {
+                    Picker(.settingsPictureFrameDelivery, selection: shownFramePacing(framePacing)) {
+                        Text(.settingsPictureFrameDeliveryLowestLatency).tag(false)
+                        Text(.settingsPictureFrameDeliverySmoother).tag(true)
+                    }
+                    .disabled(vsync.map { !$0.wrappedValue } ?? false)
+                    .accessibilityIdentifier("picture-frame-delivery")
+                }
+                Text(vsync == nil
+                    ? .settingsPictureFrameDeliveryFooter
+                    : .settingsPictureFrameDeliveryVsyncFooter)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }

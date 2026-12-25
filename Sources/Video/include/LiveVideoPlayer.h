@@ -147,6 +147,9 @@ typedef struct {
 @property(nonatomic) NSInteger targetOutputHeight;
 @property(nonatomic) NSInteger sourceFrameRate;
 @property(nonatomic) BOOL frameGenerationEnabled;
+/// When decoded frames reach the screen: immediate on Mac and synced elsewhere until set. Frame
+/// generation always presents on refresh ticks.
+@property(nonatomic) CNPresentationMode presentationMode;
 @property(nonatomic) CNVideoDiagnosticMode videoDiagnosticMode;
 - (void)setLightMarkerX:(double)x y:(double)y;
 /// Places the brightness marker under a point in window coordinates, clamped to the picture.
