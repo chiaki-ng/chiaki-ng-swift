@@ -52,7 +52,10 @@ public struct StreamHealthWindow {
             \.idleTicks,
             \.deliverySlowVideo,
             \.deliverySlowAudio,
-            \.deliveryGaps
+            \.deliveryGaps,
+            \.frameGenerationGeneratedCount,
+            \.frameGenerationBypassed,
+            \.frameGenerationFailures
         ]
     }
 
@@ -126,6 +129,22 @@ public struct StreamHealthWindow {
             : stats.presentation.logDescription
     }
 
+    /// Describes frame generation's last window, or nothing while it is off.
+    private func frameGeneration(_ stats: RenderStatistics,
+                                 growth: [KeyPath<RenderStatistics, Int>: Int]) -> String {
+        guard let supported = stats.frameGenerationSupported else {
+            return ""
+        }
+        return "; frame generation "
+            + (supported
+                ? "supported"
+                : "not supported on this device, so frames are shown at the stream's rate")
+                + ", generated +\(growth[\.frameGenerationGeneratedCount] ?? 0), "
+                + "passed on +\(growth[\.frameGenerationBypassed] ?? 0), "
+                + "failed +\(growth[\.frameGenerationFailures] ?? 0)"
+                + (stats.frameGenerationProblem.map { ", last problem: \($0)" } ?? "")
+    }
+
     /// Summarises the window and starts the next one.
     ///
     /// - Parameters:
@@ -169,6 +188,7 @@ public struct StreamHealthWindow {
             + "audio \(stats.deliveryLongestAudioMicroseconds / 1000) ms, "
             + "gap \(stats.deliveryLongestGapMicroseconds / 1000) ms; "
             + "rumble updates \(rumbleUpdates); \(inputDelaySummary); \(controller)"
+        message += frameGeneration(stats, growth: growth)
         if stats.presentTiming.sequence != reportedTiming {
             reportedTiming = stats.presentTiming.sequence
             message += "; " + stats.presentTiming.summary

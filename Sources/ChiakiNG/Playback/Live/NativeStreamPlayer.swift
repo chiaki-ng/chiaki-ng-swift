@@ -121,6 +121,13 @@ final class NativeStreamPlayer: StreamPlayer {
         read(native.surfaceStatistics(), into: &statistics)
         read(native.requestedStream(), into: &statistics)
         statistics.frameGenerationGenerated = native.generatedFrames?.intValue
+        let generation = native.frameGenerationStatistics
+        if generation["enabled"]?.boolValue == true {
+            statistics.frameGenerationSupported = generation["supported"]?.boolValue ?? false
+            statistics.frameGenerationBypassed = generation["bypassed"]?.intValue ?? 0
+            statistics.frameGenerationFailures = generation["failures"]?.intValue ?? 0
+            statistics.frameGenerationProblem = native.frameGenerationProblem
+        }
         return statistics
     }
 

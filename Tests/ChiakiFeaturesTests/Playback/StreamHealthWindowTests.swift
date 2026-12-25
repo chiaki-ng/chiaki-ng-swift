@@ -250,3 +250,25 @@ import Testing
     timing.stages[5] = 16.1
     #expect(timing.summary.hasSuffix(", tick to target 16.1 ms"))
 }
+
+@Test func streamHealthReportsFrameGenerationOnlyWhileItIsOn() {
+    var window = StreamHealthWindow()
+    _ = window.poll(at: 0)
+    let off = window.report(RenderStatistics(), controller: "pad", at: 0)
+    #expect(!off.message.contains("frame generation"))
+    var stats = RenderStatistics()
+    stats.frameGenerationSupported = true
+    stats.frameGenerationGenerated = 10
+    _ = window.report(stats, controller: "pad", at: 0)
+    _ = window.poll(at: 5)
+    stats.frameGenerationGenerated = 310
+    stats.frameGenerationFailures = 2
+    let running = window.report(stats, controller: "pad", at: 5)
+    #expect(running.message.contains("frame generation supported, generated +300, passed on +0, failed +2"))
+    stats.frameGenerationProblem = "frames are 1920x1088, not 1920x1080 or 1280x720"
+    #expect(window.report(stats, controller: "pad", at: 7).message
+        .contains("last problem: frames are 1920x1088, not 1920x1080 or 1280x720"))
+    stats.frameGenerationSupported = false
+    let unsupported = window.report(stats, controller: "pad", at: 10)
+    #expect(unsupported.message.contains("frame generation not supported on this device"))
+}

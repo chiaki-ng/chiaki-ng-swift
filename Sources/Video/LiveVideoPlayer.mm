@@ -670,14 +670,14 @@ static const uint32_t CNRumblePending = 1u << 16;
 - (void)setSourceFrameRate:(NSInteger)frameRate {
   _sourceFrameRate = frameRate == 30 ? 30 : 60;
   [_frameInterpolation setSourceFrameRate:_sourceFrameRate];
-  _surface.presentationFrameRate = _sourceFrameRate * (_frameGenerationEnabled ? 2 : 1);
+  _surface.presentationFrameRate = _sourceFrameRate * (self.generating ? 2 : 1);
 }
 - (NSInteger)sourceFrameRate {
   return _sourceFrameRate == 30 ? 30 : 60;
 }
 - (void)setFrameGenerationEnabled:(BOOL)enabled {
   _frameGenerationEnabled = enabled;
-  _surface.presentationFrameRate = self.sourceFrameRate * (enabled ? 2 : 1);
+  _surface.presentationFrameRate = self.sourceFrameRate * (self.generating ? 2 : 1);
   [_frameInterpolation setEnabled:enabled];
   [self applyPresentationMode];
 }
@@ -690,7 +690,13 @@ static const uint32_t CNRumblePending = 1u << 16;
 }
 /// Generated frames sit between decoded ones, so they need refresh ticks to space them out.
 - (void)applyPresentationMode {
-  _surface.presentationMode = _frameGenerationEnabled ? CNPresentationModePaced : _presentationMode;
+  _surface.presentationMode = self.generating ? CNPresentationModePaced : _presentationMode;
+}
+/// Whether frames are generated: frame generation is on and this device can generate them.
+/// Otherwise the stream is shown at its own rate, since decoded frames alone on doubled refresh
+/// ticks land unevenly.
+- (BOOL)generating {
+  return _frameGenerationEnabled && _frameInterpolation.supported;
 }
 - (BOOL)frameGenerationEnabled {
   return _frameGenerationEnabled;
@@ -977,6 +983,12 @@ static const uint32_t CNRumblePending = 1u << 16;
 }
 - (NSNumber *)generatedFrames {
   return _frameInterpolation.statistics[@"generated"];
+}
+- (NSDictionary<NSString *, NSNumber *> *)frameGenerationStatistics {
+  return _frameInterpolation.statistics ?: @{};
+}
+- (NSString *)frameGenerationProblem {
+  return _frameInterpolation.problem;
 }
 - (void)submitLoginPIN:(NSString *)pin completion:(void (^)(BOOL accepted))completion {
   if (pin.length != 4) {

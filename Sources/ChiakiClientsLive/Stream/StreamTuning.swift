@@ -23,14 +23,14 @@ enum StreamTuning {
         case let .console(route, ps5):
             let value = try await accountService.storage().settings.value(SettingKeys.picture)
             let profile = value.profile(for: route, ps5: ps5)
-            let screenShowsGenerated = await DisplayRefreshRate.showsGeneratedFrames(sourceFPS: profile.fps)
+            let generationAvailable = await Self.generatesFrames(fps: profile.fps, height: profile.height)
             return StreamTuningConfiguration(
                 presentationFrameRate: value.presentationFrameRate,
                 upscaledOutput: profile.upscaledOutput,
                 upscaler: value.upscaler,
                 nativeHeight: profile.height,
                 sourceFPS: profile.fps,
-                frameGenerationAvailable: [720, 1080].contains(profile.height) && screenShowsGenerated,
+                frameGenerationAvailable: generationAvailable,
                 hdrRequested: value.launchCodec(
                     forPS5: ps5,
                     route: route,
@@ -48,13 +48,13 @@ enum StreamTuning {
         case .cloud(let service):
             let value = try await accountService.storage().settings.value(SettingKeys.cloudPicture)
             let height = value.height(for: service)
-            let screenShowsGenerated = await DisplayRefreshRate.showsGeneratedFrames(sourceFPS: 60)
+            let generationAvailable = await Self.generatesFrames(fps: 60, height: height)
             return StreamTuningConfiguration(
                 presentationFrameRate: value.presentationFrameRate,
                 upscaledOutput: value.output(for: service),
                 upscaler: value.upscaler,
                 nativeHeight: height,
-                frameGenerationAvailable: [720, 1080].contains(height) && screenShowsGenerated,
+                frameGenerationAvailable: generationAvailable,
                 videoFit: value.videoFit,
                 adjustments: value.adjustments,
                 reduceBanding: value.reduceBanding,
@@ -125,6 +125,17 @@ enum StreamTuning {
         case .guest:
             break
         }
+    }
+
+    /// Whether frame generation is offered for a stream: this device can generate its frames and the screen
+    /// can show twice its frame rate.
+    ///
+    /// - Parameters:
+    ///   - fps: The stream's frame rate.
+    ///   - height: The stream's height in pixels.
+    /// - Returns: `true` when frames can be generated and shown.
+    static func generatesFrames(fps: Int, height: Int) async -> Bool {
+        await DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height)
     }
 
     /// Whether the core plays the console's 3D audio for a stream.

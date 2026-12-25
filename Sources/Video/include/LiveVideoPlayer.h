@@ -199,6 +199,10 @@ typedef struct {
 - (CNSurfaceStatistics)surfaceStatistics;
 - (CNRequestedStream)requestedStream;
 @property(nonatomic, readonly, nullable) NSNumber *generatedFrames;
+/// Frame generation's counts: supported, enabled, generated, bypassed and failures, as numbers.
+@property(nonatomic, readonly) NSDictionary<NSString *, NSNumber *> *frameGenerationStatistics;
+/// The last reason frame generation did not generate a frame, or `nil` while none came up.
+@property(nonatomic, readonly, nullable) NSString *frameGenerationProblem;
 @property(nonatomic, copy, nullable) void (^setupProgressHandler)
     (libchiaking::play::ConnectStep step, NSInteger elapsedMilliseconds);
 - (nullable instancetype)initWithShader:(NSString *)shader fsrcnnWeights:(NSData *)fsrcnnWeights;

@@ -486,10 +486,10 @@ private struct MobilePictureDisplayGroup: View {
     /// Whether frames are paced for smoothness rather than shown as they arrive, or `nil` to hide the choice.
     var framePacing: Binding<Bool>?
 
-    /// Whether generated frames are offered: at 720p or 1080p, on a screen that refreshes twice as fast as the
-    /// stream.
+    /// Whether generated frames are offered: at 720p or 1080p, where this device can generate frames of that
+    /// size, on a screen that refreshes twice as fast as the stream.
     private var generationOffered: Bool {
-        [720, 1080].contains(height) && DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps)
+        DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height)
     }
 
     var body: some View {

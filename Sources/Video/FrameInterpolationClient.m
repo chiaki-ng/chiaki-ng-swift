@@ -39,6 +39,10 @@
   };
 }
 
+- (nullable NSString *)problem {
+  return nil;
+}
+
 - (void)stop {
   atomic_store_explicit(&_stopped, true, memory_order_relaxed);
 }
@@ -72,6 +76,7 @@
   _Atomic NSUInteger _generated;
   _Atomic NSUInteger _bypassed;
   _Atomic NSUInteger _failures;
+  NSString *_problem;
 }
 
 - (instancetype)init {
@@ -86,17 +91,37 @@
   return self;
 }
 
-- (BOOL)supported {
+/// Whether the interpolator runs here for frames of a size, within its limits on this device.
++ (BOOL)supportsWidth:(NSInteger)width height:(NSInteger)height {
   if (!VTLowLatencyFrameInterpolationConfiguration.isSupported) {
     return NO;
   }
   if (@available(macOS 27.0, iOS 27.0, *)) {
     return [VTLowLatencyFrameInterpolationConfiguration maximumDimensionForSpatialScaleFactor:1] >=
-               1920 &&
+               MAX(width, height) &&
            [VTLowLatencyFrameInterpolationConfiguration maximumPixelCountForSpatialScaleFactor:1] >=
-               1920 * 1080;
+               width * height;
   }
   return YES;
+}
+
+/// Whether the interpolator runs here for 720p, the smallest stream frame generation takes; each
+/// frame is checked against the device's limits as it arrives.
+- (BOOL)supported {
+  return [CNFrameInterpolationClient supportsWidth:1280 height:720];
+}
+
+/// Notes why frames are not being generated, for the stream's health line.
+- (void)noteProblem:(NSString *)problem {
+  @synchronized(self) {
+    _problem = problem;
+  }
+}
+
+- (nullable NSString *)problem {
+  @synchronized(self) {
+    return _problem;
+  }
 }
 
 - (void)setSourceFrameRate:(NSInteger)frameRate {
@@ -207,6 +232,8 @@
     CVReturn allocation = CVPixelBufferPoolCreatePixelBuffer(NULL, self->_pool, &generated);
     if (allocation != kCVReturnSuccess || !generated) {
       atomic_fetch_add_explicit(&self->_failures, 1, memory_order_relaxed);
+      [self noteProblem:[NSString
+                            stringWithFormat:@"no buffer for a generated frame (%d)", allocation]];
       [self replacePrevious:frame];
       [self deliver:frame generated:NO ticket:ticket handler:handler];
       CVPixelBufferRelease(frame);
@@ -238,6 +265,9 @@
       [self deliver:generated generated:YES ticket:ticket handler:handler];
     } else {
       atomic_fetch_add_explicit(&self->_failures, 1, memory_order_relaxed);
+      [self noteProblem:[NSString stringWithFormat:@"generating failed: %@ (%ld)",
+                                                   error.localizedDescription ?: @"no error",
+                                                   (long)error.code]];
     }
     [self deliver:frame generated:NO ticket:ticket handler:handler];
     CVPixelBufferRelease(generated);
@@ -249,15 +279,35 @@
 - (BOOL)accepts:(CVPixelBufferRef)frame {
   size_t width = CVPixelBufferGetWidth(frame);
   size_t height = CVPixelBufferGetHeight(frame);
-  if (!((width == 1920 && height == 1080) || (width == 1280 && height == 720)) ||
-      !CVPixelBufferGetIOSurface(frame)) {
+  OSType format = CVPixelBufferGetPixelFormatType(frame);
+  if (!((width == 1920 && height == 1080) || (width == 1280 && height == 720))) {
+    [self noteProblem:[NSString stringWithFormat:@"frames are %zux%zu, not 1920x1080 or 1280x720",
+                                                 width, height]];
     return NO;
   }
-  OSType format = CVPixelBufferGetPixelFormatType(frame);
-  return format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
-         format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ||
-         format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
-         format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
+  if (![CNFrameInterpolationClient supportsWidth:(NSInteger)width height:(NSInteger)height]) {
+    [self noteProblem:[NSString stringWithFormat:@"this device cannot generate %zux%zu frames",
+                                                 width, height]];
+    return NO;
+  }
+  if (!CVPixelBufferGetIOSurface(frame)) {
+    [self noteProblem:@"frames have no IOSurface"];
+    return NO;
+  }
+  if (format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange &&
+      format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange &&
+      format != kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange &&
+      format != kCVPixelFormatType_420YpCbCr10BiPlanarFullRange) {
+    [self noteProblem:[NSString stringWithFormat:@"frames are in pixel format %@",
+                                                 [self describeFormat:format]]];
+    return NO;
+  }
+  return YES;
+}
+
+- (NSString *)describeFormat:(OSType)format {
+  char code[5] = {(char)(format >> 24), (char)(format >> 16), (char)(format >> 8), (char)format, 0};
+  return [NSString stringWithFormat:@"'%s'", code];
 }
 
 - (BOOL)prepareFor:(CVPixelBufferRef)frame {
@@ -275,16 +325,24 @@
                      frameHeight:CVPixelBufferGetHeight(frame)
       numberOfInterpolatedFrames:1];
   if (!_configuration) {
+    [self noteProblem:@"the interpolator declined the frame size"];
     return NO;
   }
   if (![_configuration.frameSupportedPixelFormats
           containsObject:@(CVPixelBufferGetPixelFormatType(frame))]) {
+    [self
+        noteProblem:[NSString stringWithFormat:@"the interpolator does not take pixel format %@",
+                                               [self describeFormat:CVPixelBufferGetPixelFormatType(
+                                                                        frame)]]];
     _configuration = nil;
     return NO;
   }
   _processor = [VTFrameProcessor new];
   NSError *error = nil;
   if (![_processor startSessionWithConfiguration:_configuration error:&error]) {
+    [self noteProblem:[NSString stringWithFormat:@"the interpolator did not start: %@ (%ld)",
+                                                 error.localizedDescription ?: @"no error",
+                                                 (long)error.code]];
     _processor = nil;
     _configuration = nil;
     return NO;
@@ -296,6 +354,7 @@
   CVReturn result = CVPixelBufferPoolCreate(NULL, (__bridge CFDictionaryRef)poolAttributes,
                                             (__bridge CFDictionaryRef)attributes, &_pool);
   if (result != kCVReturnSuccess) {
+    [self noteProblem:[NSString stringWithFormat:@"no buffers for generated frames (%d)", result]];
     [_processor endSession];
     _processor = nil;
     _configuration = nil;

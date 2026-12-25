@@ -340,8 +340,7 @@ public struct PictureDisplayGroup: View {
                     Text(.settingsPicturePresentationNative(fps: fps)).tag(PresentationFrameRate.source)
                     Text(.settingsPicturePresentationGenerated(fps: fps * 2))
                         .tag(PresentationFrameRate.generated120)
-                        .disabled(![720, 1080].contains(height) || !DisplayRefreshRate
-                            .showsGeneratedFrames(sourceFPS: fps))
+                        .disabled(!DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height))
                 }
             }
             if hdr {

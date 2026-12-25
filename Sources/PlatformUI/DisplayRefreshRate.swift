@@ -21,11 +21,14 @@ public enum DisplayRefreshRate {
         #endif
     }
 
-    /// Whether the screen can show frames generated between a stream's, at twice its frame rate.
+    /// Whether frames generated between a stream's can be shown here: the device can generate them at the
+    /// stream's size, and the screen refreshes at least twice as fast as the stream.
     ///
-    /// - Parameter sourceFPS: The stream's frame rate.
-    /// - Returns: `true` when the screen refreshes at least twice as fast.
-    @MainActor public static func showsGeneratedFrames(sourceFPS: Int) -> Bool {
-        maximum >= sourceFPS * 2
+    /// - Parameters:
+    ///   - sourceFPS: The stream's frame rate.
+    ///   - height: The stream's height in pixels.
+    /// - Returns: `true` when both hold.
+    @MainActor public static func showsGeneratedFrames(sourceFPS: Int, height: Int) -> Bool {
+        FrameGenerationSupport.available(height: height) && maximum >= sourceFPS * 2
     }
 }
