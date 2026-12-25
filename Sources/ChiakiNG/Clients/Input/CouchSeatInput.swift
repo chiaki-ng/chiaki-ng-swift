@@ -302,7 +302,9 @@ final class CouchSeatInput {
             return
         }
         environment.pipeline.setOverlay(
-            pad: pad, GameInputLane.Overlay(touches: seat.physicalTouchpad.touches)
+            pad: pad, GameInputLane.Overlay(
+                touches: seat.physicalTouchpad.touches, touchesFromController: true
+            )
         )
     }
 

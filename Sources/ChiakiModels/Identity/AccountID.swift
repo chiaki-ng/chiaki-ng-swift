@@ -49,14 +49,33 @@ public struct AccountID: Hashable, Sendable {
         self.init(bytes: data)
     }
 
-    /// Reads an account id a user typed as Base64, ignoring surrounding whitespace.
+    /// The fewest decimal digits a typed account number can have, so a short code such as a 4-digit PIN typed
+    /// in the wrong field is refused, and 11 digits are read as unpadded Base64.
+    public static let minimumTypedDecimalDigits = 12
+
+    /// Reads an account id a user typed, ignoring surrounding whitespace: the account's number, as PSN's web
+    /// pages show it, or the Base64 text of its eight bytes.
     ///
-    /// This is the one validator for typed account ids.
+    /// This is the one validator for typed account ids. 12 to 20 digits are the number. Anything else must be
+    /// Base64: 11 characters, or 12 ending in `=`, decoded strictly to exactly eight bytes.
     ///
     /// - Parameter typed: The text as typed.
-    /// - Returns: `nil` when the trimmed text is not the Base64 text of exactly eight bytes.
+    /// - Returns: `nil` when the trimmed text is neither.
     public init?(typed: String) {
-        self.init(base64: typed.trimmingCharacters(in: .whitespacesAndNewlines))
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if (Self.minimumTypedDecimalDigits ... Self.maximumDecimalDigits).contains(text.utf8.count),
+           text.utf8.allSatisfy({ (UInt8(ascii: "0") ... UInt8(ascii: "9")).contains($0) }) {
+            self.init(decimal: text)
+            return
+        }
+        switch text.utf8.count {
+        case 11:
+            self.init(base64: text + "=")
+        case 12 where text.hasSuffix("="):
+            self.init(base64: text)
+        default:
+            return nil
+        }
     }
 
     /// Reads an account id written in decimal, the form PSN's web APIs use.

@@ -162,6 +162,11 @@ public struct AccountIDEntryView: View {
                     isFocused: focusedInput.wrappedValue == .accountID
                 )
                 .modifier(GlassInput())
+            Text(.accountsAccountIdIdNote)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             FocusButton(.accountsAccountIdCreate) {
                 store.send(.view(.submit))
             }

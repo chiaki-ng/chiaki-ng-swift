@@ -293,6 +293,7 @@ extension StreamView {
                 stream: traceOwner,
                 leaveTitle: titles.confirm
             )
+            TouchpadClickOnlyOfferOverlay(store: store)
         }
     }
 

@@ -60,6 +60,15 @@ struct StreamMenuLaunchControls: View {
             if configuration.restartNeeded {
                 relaunchButton
             }
+            Divider()
+            focused(
+                Toggle(.playbackMenuStreamTouchpadClickOnly, isOn: $configuration.touchpadClickOnly),
+                target: .streamTouchpadClickOnly,
+                highlight: false
+            )
+            Text(.playbackMenuStreamTouchpadClickOnlyDetail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -94,6 +103,7 @@ struct StreamMenuLaunchControls: View {
         if configuration.restartNeeded {
             controls.append(.streamRelaunch)
         }
+        controls.append(.streamTouchpadClickOnly)
         return controls
     }
 

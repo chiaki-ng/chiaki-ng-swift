@@ -1007,6 +1007,23 @@
         }
       }
     },
+    "cloud.notice.touchpadClickOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad click only is on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“触摸板仅按下”已开启"
+          }
+        }
+      }
+    },
     "cloud.notice.trialTimeLeft" : {
       "extractionState" : "manual",
       "localizations" : {

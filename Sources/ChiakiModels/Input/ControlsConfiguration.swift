@@ -63,6 +63,13 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
     /// button mapped to the touchpad presses it.
     public var touchpadTapClicks = true
 
+    /// Whether controllers' touchpads only reach the console while clicked, for games that take any touch as a
+    /// click. A click still carries where on the touchpad it was; the right stick's touches still go through.
+    public var touchpadClickOnly = false
+
+    /// Whether the stream has already offered to turn on ``touchpadClickOnly`` for a game that needs it.
+    public var touchpadClickOnlyOffered = false
+
     /// The shortcut that opens the touchpad.
     public var touchpadShortcut = TouchpadShortcut.standard
 
@@ -89,7 +96,7 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
         case version, keyboardMode, keyboardEnabled, mouseEnabled, selectedControllerKey, seatControllerKeys,
              selectedPresetID
         case presets, controllers, remembered, playerPresets, onScreenTouchpad, touchpadTapClicks,
-             touchpadShortcut,
+             touchpadClickOnly, touchpadClickOnlyOffered, touchpadShortcut,
              streamMenuShortcut, backgroundInput,
              deviceMotion, virtualGamepad, lightbar
     }
@@ -115,6 +122,9 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
         onScreenTouchpad = try values.decodeIfPresent(Bool.self, forKey: .onScreenTouchpad)
             ?? Self.onScreenTouchpadDefault
         touchpadTapClicks = try values.decodeIfPresent(Bool.self, forKey: .touchpadTapClicks) ?? true
+        touchpadClickOnly = try values.decodeIfPresent(Bool.self, forKey: .touchpadClickOnly) ?? false
+        touchpadClickOnlyOffered = try values
+            .decodeIfPresent(Bool.self, forKey: .touchpadClickOnlyOffered) ?? false
         touchpadShortcut = try values.decodeIfPresent(TouchpadShortcut.self, forKey: .touchpadShortcut)
             ?? .standard
         streamMenuShortcut = try values.decodeIfPresent(StreamMenuShortcut.self, forKey: .streamMenuShortcut)
@@ -152,6 +162,8 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
         try values.encode(playerPresets, forKey: .playerPresets)
         try values.encode(onScreenTouchpad, forKey: .onScreenTouchpad)
         try values.encode(touchpadTapClicks, forKey: .touchpadTapClicks)
+        try values.encode(touchpadClickOnly, forKey: .touchpadClickOnly)
+        try values.encode(touchpadClickOnlyOffered, forKey: .touchpadClickOnlyOffered)
         try values.encode(touchpadShortcut, forKey: .touchpadShortcut)
         try values.encode(streamMenuShortcut, forKey: .streamMenuShortcut)
         try values.encode(backgroundInput, forKey: .backgroundInput)

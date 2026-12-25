@@ -51,6 +51,22 @@ import Testing
         #expect(AccountID(typed: "") == nil)
     }
 
+    @Test func aTypedAccountIDCanBeTheAccountsNumber() {
+        #expect(AccountID(typed: " 123456789012\n") == AccountID(value: 123_456_789_012))
+        #expect(AccountID(typed: "18446744073709551615") == AccountID(value: .max))
+        #expect(AccountID(typed: "18446744073709551616") == nil)
+        #expect(AccountID(typed: "1234") == nil)
+        #expect(AccountID(typed: "123456789012345678901") == nil)
+    }
+
+    @Test func aTypedBase64AccountIDMayLeaveOutItsPaddingButNotHaveBadCharacters() {
+        #expect(AccountID(typed: "AQAAAAAAAAA") == AccountID(value: 1))
+        #expect(AccountID(typed: "12345678901") == AccountID(base64: "12345678901="))
+        #expect(AccountID(typed: "12345678901") != AccountID(value: 12_345_678_901))
+        #expect(AccountID(typed: "AQAAAAAAAA!=") == nil)
+        #expect(AccountID(typed: "AQAAAAAAAAAA") == nil)
+    }
+
     @Test func aConsoleAddressIsTrimmedAndHasNoInnerWhitespace() {
         #expect(ConsoleAddress(" 192.0.2.4 ")?.text == "192.0.2.4")
         #expect(ConsoleAddress("living-room.local")?.text == "living-room.local")

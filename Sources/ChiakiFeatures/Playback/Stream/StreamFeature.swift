@@ -107,6 +107,9 @@ public struct StreamFeature {
         /// The stream menu.
         public var menu = StreamMenuReducer.State(context: .console(.local))
 
+        /// Whether the stream asks to turn on touchpad click only, for a game that takes any touch as a click.
+        public internal(set) var touchpadClickOnlyOffer = false
+
         /// The couch seats.
         public var couch = CouchReducer.State()
 
@@ -343,6 +346,9 @@ public struct StreamFeature {
         /// The stream menu.
         case menu(StreamMenuReducer.Action)
 
+        /// The parent asks the playing stream to offer touchpad click only, for a game that needs it.
+        case offerTouchpadClickOnly
+
         /// The couch seats.
         case couch(CouchReducer.Action)
 
@@ -390,6 +396,9 @@ public struct StreamFeature {
 
         /// Asks to leave the stream; a playing stream confirms first.
         case requestExit(String)
+
+        /// Answered the offer to turn on touchpad click only.
+        case touchpadClickOnlyAnswered(turnOn: Bool)
     }
 
     /// What the stream reports to its parent.
@@ -411,6 +420,9 @@ public struct StreamFeature {
 
         /// The console rejected the pairing and it was removed; pair again.
         case pairAgain(RegistrationFlow.ConsoleTarget)
+
+        /// Touchpad click only was turned on or off, from the stream menu or the offer, and must be saved.
+        case touchpadClickOnlyChanged(Bool)
     }
 
     /// The effects the stream cancels.
@@ -509,6 +521,10 @@ public struct StreamFeature {
                 relaunch(&state)
             case .menu(.delegate(.goHomeRequested)):
                 goHome(&state)
+            case .menu(.delegate(.touchpadClickOnlyChanged(let enabled))):
+                .send(.delegate(.touchpadClickOnlyChanged(enabled)))
+            case .offerTouchpadClickOnly:
+                offerTouchpadClickOnly(&state)
             case .kakusan(let action):
                 coordinate(action, in: &state)
             case .couch(.delegate(let delegate)):
@@ -782,6 +798,7 @@ extension StreamFeature {
         state.access = .idle
         state.progress = nil
         state.menu.exitRequest = nil
+        state.touchpadClickOnlyOffer = false
         state.keyboard.send(.streamEnded)
         state.loading = .hidden
         state.closingNotice = nil
@@ -1290,7 +1307,35 @@ extension StreamFeature {
                 return stop(&state, exit: .disconnect)
             }
             return .send(.menu(.requestExit(source)))
+        case .touchpadClickOnlyAnswered(let turnOn):
+            return touchpadClickOnlyAnswered(turnOn: turnOn, state: &state)
         }
+    }
+
+    private func offerTouchpadClickOnly(_ state: inout State) -> Effect<Action> {
+        guard state.status == .playing else {
+            return .none
+        }
+        state.touchpadClickOnlyOffer = true
+        return .none
+    }
+
+    private func touchpadClickOnlyAnswered(turnOn: Bool, state: inout State) -> Effect<Action> {
+        guard state.touchpadClickOnlyOffer else {
+            return .none
+        }
+        state.touchpadClickOnlyOffer = false
+        guard turnOn else {
+            return .none
+        }
+        return .merge(
+            .send(.menu(.touchpadClickOnlySaved(true))),
+            .send(.delegate(.touchpadClickOnlyChanged(true))),
+            toast(.received(CloudSystemNotice(
+                kind: .touchpadClickOnly,
+                detail: String(localized: .playbackTouchpadClickOnlyOnDetail)
+            )), state: state)
+        )
     }
 
     private func choose(_ name: String, state: inout State) -> Effect<Action> {

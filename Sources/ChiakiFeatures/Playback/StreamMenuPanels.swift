@@ -98,6 +98,8 @@ enum StreamMenuControl: Hashable {
     case streamBitrate
     /// The button that restarts the stream with the changed launch settings.
     case streamRelaunch
+    /// The toggle that keeps controllers' touchpads to clicks.
+    case streamTouchpadClickOnly
     /// The toggle that doubles the frame rate with frame generation.
     case pictureGenerated
     /// The picker for the upscaled output resolution.

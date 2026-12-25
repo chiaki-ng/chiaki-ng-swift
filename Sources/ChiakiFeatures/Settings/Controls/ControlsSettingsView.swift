@@ -32,6 +32,7 @@ struct ControlsSettingsView: View {
             ControlsTargetRows(store: store)
             ControlsTargetPanel(store: store, nameFocus: $presetNameFocused, nameFocused: presetNameFocused)
             TouchpadShortcutCard(store: store)
+            TouchpadClickOnlyCard(store: store)
             StreamMenuShortcutCard(store: store)
             LightbarCard(store: store)
             #if os(macOS)
@@ -187,6 +188,40 @@ struct ControlsSettingsView: View {
             controllerNavigation?.endButtonCapture(buttonCaptureID)
         }
         buttonCaptureID = nil
+    }
+}
+
+/// A card with a toggle that keeps every controller's touchpad to clicks, for games that take any touch as a
+/// click, disabled when the controls draft is not editable.
+private struct TouchpadClickOnlyCard: View {
+    /// The controls settings feature whose draft the toggle edits.
+    let store: StoreOf<ControlsSettingsFeature>
+
+    private var enabled: Binding<Bool> {
+        Binding(
+            get: {
+                store.draft.touchpadClickOnly
+            },
+            set: { value in
+                var draft = store.draft
+                draft.touchpadClickOnly = value
+                store.send(.edit(draft))
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(.settingsControlsTouchpadClickOnly, isOn: enabled)
+                .accessibilityIdentifier("controls-touchpad-click-only")
+            Text(.settingsControlsTouchpadClickOnlyFooter)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(.quaternary.opacity(0.3), in: .rect(cornerRadius: 18))
+        .disabled(!store.isEditable)
     }
 }
 

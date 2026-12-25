@@ -410,20 +410,21 @@ struct MobileAccountIDView: View {
                 Text(.mobileAccountIDDetail)
                     .foregroundStyle(.secondary)
             }
-            MobileSettingsGroup(footer: failure.map(AccountsFailureMessage.text(for:))) {
-                MobileTextEntryRow(
-                    title: .mobileAccountIDName,
-                    prompt: .mobileAccountIDNamePrompt,
-                    text: $store.name,
-                    identifying: true
-                )
-                MobileTextEntryRow(
-                    title: .mobileAccountIDAccountID,
-                    prompt: .mobileAccountIDAccountIDPrompt,
-                    text: $store.accountID,
-                    invalid: !store.accountID.isEmpty && store.validAccountID == nil
-                )
-            }
+            MobileSettingsGroup(footer: failure
+                .map(AccountsFailureMessage.text(for:)) ?? .accountsAccountIdIdNote) {
+                    MobileTextEntryRow(
+                        title: .mobileAccountIDName,
+                        prompt: .mobileAccountIDNamePrompt,
+                        text: $store.name,
+                        identifying: true
+                    )
+                    MobileTextEntryRow(
+                        title: .mobileAccountIDAccountID,
+                        prompt: .mobileAccountIDAccountIDPrompt,
+                        text: $store.accountID,
+                        invalid: !store.accountID.isEmpty && store.validAccountID == nil
+                    )
+                }
             Button {
                 store.send(.view(.submit))
             } label: {

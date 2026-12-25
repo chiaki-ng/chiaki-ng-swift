@@ -64,6 +64,7 @@ final class GameInputPipeline: @unchecked Sendable {
     private var binding: Binding?
     private var lanes: [UInt8: GameInputLane] = [:]
     private var motionProcessing = ControllerMotionProcessing.standard
+    private var touchpadClickOnly = false
     private var loggedTriggerKinds: [UInt8: [Int]] = [:]
     private var delays: [UInt64] = []
     private var installed = false
@@ -293,6 +294,23 @@ final class GameInputPipeline: @unchecked Sendable {
         submit(pad)
     }
 
+    /// Sets whether controllers' touches only reach the console while the touchpad is clicked, and resubmits
+    /// every pad so a finger already resting on a touchpad is held back or let through at once.
+    /// - Parameter clickOnly: Whether touchpad click only is on.
+    func setTouchpadClickOnly(_ clickOnly: Bool) {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        guard touchpadClickOnly != clickOnly else {
+            return
+        }
+        touchpadClickOnly = clickOnly
+        for pad in pads {
+            submit(pad)
+        }
+    }
+
     /// Returns the last controller state the player accepted for a pad.
     /// - Parameter pad: The zero-based pad index.
     /// - Returns: The last sent state, or a neutral state when the pad has no lane.
@@ -420,7 +438,7 @@ final class GameInputPipeline: @unchecked Sendable {
         guard let lane = lanes[pad], lane.live, let player = binding?.player else {
             return nil
         }
-        let state = lane.state()
+        let state = lane.state(clickOnly: touchpadClickOnly)
         guard state.differsForConsole(from: lane.last) else {
             return nil
         }

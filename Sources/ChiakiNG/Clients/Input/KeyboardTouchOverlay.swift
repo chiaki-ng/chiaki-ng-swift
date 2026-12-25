@@ -52,6 +52,7 @@ final class KeyboardTouchOverlay {
             onScreen: configuration.onScreenTouchpad
         )
         touchpad.allowClicks(configuration.touchpadTapClicks)
+        environment.pipeline.setTouchpadClickOnly(configuration.touchpadClickOnly)
     }
 
     /// The console's touchpad surface.
@@ -124,6 +125,7 @@ final class KeyboardTouchOverlay {
         }
         touchpad.enable(configuration.onScreenTouchpad)
         touchpad.allowClicks(configuration.touchpadTapClicks)
+        environment.pipeline.setTouchpadClickOnly(configuration.touchpadClickOnly)
         environment.sendVirtualGamepad(.preferred(configuration.virtualGamepad))
     }
 
@@ -268,12 +270,14 @@ final class KeyboardTouchOverlay {
             : ControllerState()
         var overlaid = keys
         overlaid.merge(environment.virtualGamepadLink.take())
+        let physical = touchpad.admits(.physical, keyboardPad: seats.keyboardPad)
         environment.pipeline.setOverlay(pad: 0, GameInputLane.Overlay(
             keys: overlaid,
-            touches: touchpad.admits(.physical, keyboardPad: seats.keyboardPad)
+            touches: physical
                 ? touchpad.physicalTouches
                 : keys.touches,
-            suppressTouchpadClick: !touchpad.physicalClickAllowed(keyboardPad: seats.keyboardPad)
+            suppressTouchpadClick: !touchpad.physicalClickAllowed(keyboardPad: seats.keyboardPad),
+            touchesFromController: physical
         ))
     }
 

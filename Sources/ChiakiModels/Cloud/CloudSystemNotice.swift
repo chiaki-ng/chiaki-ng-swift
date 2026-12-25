@@ -88,6 +88,9 @@ public struct CloudSystemNotice: Equatable, Sendable {
 
         /// A home PS5 joined the party or game the player accepted; the notice's title names the console.
         case consoleJoined
+
+        /// Touchpad click only was turned on; the notice's detail says where to turn it off.
+        case touchpadClickOnly
     }
 
     /// What the console reported.
@@ -122,6 +125,9 @@ public struct CloudSystemNotice: Equatable, Sendable {
     /// How long the toast stays: longest for a trial running out, then a trophy, an invitation, a message or how
     /// joining one ended, then anything else.
     public var shownFor: Duration {
+        if kind == .touchpadClickOnly {
+            return .seconds(10)
+        }
         if kind == .trialTimeLeft {
             return .seconds(8)
         }
@@ -189,6 +195,8 @@ public struct CloudSystemNotice: Equatable, Sendable {
             .cloudNoticeInvitationJoinFailed
         case .consoleJoined:
             .cloudNoticeConsoleJoined
+        case .touchpadClickOnly:
+            .cloudNoticeTouchpadClickOnly
         }
     }
 

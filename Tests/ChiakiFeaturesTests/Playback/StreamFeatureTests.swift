@@ -570,3 +570,24 @@ private let nextCouchGuest = ControllerDevice(
     await store.send(.stop)
     await store.receive(.stopped(next, .left))
 }
+
+@MainActor @Test func touchpadClickOnlyIsOfferedOnlyWhilePlayingAndTurnedOnOnlyWhenAccepted() async {
+    let calls = StreamSessionCalls()
+    let store = calls.store()
+    await store.send(.offerTouchpadClickOnly)
+    #expect(!store.state.touchpadClickOnlyOffer)
+    await store.send(.startConsole(account: account, console: console, route: .local))
+    await store.send(.event(firstSession, .firstFrame))
+    await store.send(.offerTouchpadClickOnly)
+    #expect(store.state.touchpadClickOnlyOffer)
+    await store.send(.view(.touchpadClickOnlyAnswered(turnOn: false)))
+    #expect(!store.state.touchpadClickOnlyOffer)
+    #expect(!store.state.menu.draft.touchpadClickOnly)
+    await store.send(.offerTouchpadClickOnly)
+    await store.send(.view(.touchpadClickOnlyAnswered(turnOn: true)))
+    await store.receive(.delegate(.touchpadClickOnlyChanged(true)))
+    #expect(!store.state.touchpadClickOnlyOffer)
+    #expect(store.state.menu.draft.touchpadClickOnly)
+    await store.receive(\.toasts)
+    #expect(!store.state.toasts.isEmpty)
+}

@@ -236,6 +236,15 @@ private struct MobileControlsForm: View {
     @ViewBuilder private var shared: some View {
         touchpadGroup
             .disabled(!store.isEditable)
+        MobileSettingsGroup(.mobileControlsAllTouchpads) {
+            MobileToggleRow(
+                .mobileControlsTouchpadClickOnly,
+                detail: .mobileControlsTouchpadClickOnlyDetail,
+                isOn: edited(\.touchpadClickOnly)
+            )
+            .accessibilityIdentifier("controls-touchpad-click-only")
+        }
+        .disabled(!store.isEditable)
         streamMenuGroup
             .disabled(!store.isEditable)
         MobileLightbarGroup(

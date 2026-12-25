@@ -30,6 +30,10 @@ public struct StreamTuningConfiguration: Equatable, Sendable {
     /// Whether colour banding is smoothed.
     public var reduceBanding: Bool
 
+    /// Whether controllers' touchpads only reach the console while clicked. The stream menu shows it, and the
+    /// controls settings save it.
+    public var touchpadClickOnly = false
+
     /// The stream's volume, from 0 to 1.
     public var volume: Double
 

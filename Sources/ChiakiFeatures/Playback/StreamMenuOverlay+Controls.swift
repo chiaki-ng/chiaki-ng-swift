@@ -35,6 +35,8 @@ extension StreamMenuOverlay {
             configuration.launch.hdr.toggle()
         case .streamAutomaticBitrate:
             configuration.launch.automaticBitrate.toggle()
+        case .streamTouchpadClickOnly:
+            configuration.touchpadClickOnly.toggle()
         case .streamRelaunch:
             store.send(.restartStream)
             return true

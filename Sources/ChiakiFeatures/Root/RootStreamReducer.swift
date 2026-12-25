@@ -296,12 +296,22 @@ struct RootStreamReducer: Reducer {
             return .merge(
                 .send(.autoConnect(.interrupted)),
                 .send(.wakeResume(.streamStarted)),
-                .send(.recentlyPlayed(.launch(.streamStarted(session.uuid))))
+                .send(.recentlyPlayed(.launch(.streamStarted(session.uuid)))),
+                .send(.stream(.menu(.touchpadClickOnlySaved(
+                    state.settings.controls.configuration.touchpadClickOnly
+                ))))
             )
         case .delegate(.loginPINRequested(let session)):
             return .send(.recentlyPlayed(.launch(.loginPINRequested(session.uuid))))
         case .delegate(.playing(let session)):
-            return .send(.recentlyPlayed(.launch(.streamConnected(session.uuid))))
+            return .merge(
+                offerTouchpadClickOnly(state: &state),
+                .send(.recentlyPlayed(.launch(.streamConnected(session.uuid))))
+            )
+        case .delegate(.touchpadClickOnlyChanged(let enabled)):
+            return editControls(state: state) {
+                $0.touchpadClickOnly = enabled
+            }
         case .delegate(.closing):
             return RootRouter.leaveStream(state: &state)
         case .delegate(.ended):
@@ -314,6 +324,40 @@ struct RootStreamReducer: Reducer {
         default:
             return .none
         }
+    }
+
+    /// Offers touchpad click only once ever, when a stream of a game that takes any touch as a click starts
+    /// playing: the title launched from recently played, else the console's most recent title.
+    ///
+    /// - Parameter state: The root state.
+    /// - Returns: The effect that marks the offer made and shows it, or none.
+    private func offerTouchpadClickOnly(state: inout State) -> Effect<Action> {
+        guard state.settings.controls.isEditable, TouchpadClickOnlyGame.offers(
+            state.settings.controls.configuration,
+            launched: state.recentlyPlayed.launchingTitle?.name,
+            mostRecent: state.recentlyPlayed.rail(for: state.stream.consoleID)?.titles.first?.name
+        ) else {
+            return .none
+        }
+        return .merge(
+            editControls(state: state) {
+                $0.touchpadClickOnlyOffered = true
+            },
+            .send(.stream(.offerTouchpadClickOnly))
+        )
+    }
+
+    /// Saves a change to the controls settings, which the playing stream's input then takes.
+    ///
+    /// - Parameters:
+    ///   - state: The root state.
+    ///   - change: The change.
+    /// - Returns: The effect that saves it.
+    private func editControls(state: State,
+                              _ change: (inout ControlsConfiguration) -> Void) -> Effect<Action> {
+        var draft = state.settings.controls.draft
+        change(&draft)
+        return .send(.settings(.controls(.edit(draft))))
     }
 
     private func autoConnectReported(

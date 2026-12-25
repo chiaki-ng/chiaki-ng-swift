@@ -16,6 +16,8 @@ import Foundation
 
         /// The changed launch settings were saved; the stream should start again with them.
         case restartRequested
+        /// Touchpad click only was switched in the Stream panel and must be saved with the controls settings.
+        case touchpadClickOnlyChanged(Bool)
     }
 
     /// Which ways of leaving the stream the leave confirmation offers.
@@ -168,6 +170,8 @@ import Foundation
         case disappeared
         /// A request for the hosting stream.
         case delegate(DelegateAction)
+        /// The saved touchpad click only setting, which the Stream panel shows.
+        case touchpadClickOnlySaved(Bool)
         /// An action for the diagnostics overlay.
         case diagnostics(StreamDiagnosticsReducer.Action)
     }
@@ -199,7 +203,7 @@ import Foundation
             Reduce { state, action in
                 switch action {
                 case .delegate, .diagnostics, .load, .leaveActionLoaded, .loaded, .edit, .save,
-                     .restartStream,
+                     .restartStream, .touchpadClickOnlySaved,
                      .saved,
                      .failed:
                     return .none
@@ -500,6 +504,8 @@ private struct StreamMenuSettings: Reducer {
                 guard state.phase == .loading(id) else {
                     return .none
                 }
+                var value = value
+                value.touchpadClickOnly = state.draft.touchpadClickOnly
                 state.configuration = value
                 state.draft = value
                 state.hasLoaded = true
@@ -507,6 +513,10 @@ private struct StreamMenuSettings: Reducer {
                 return .none
             case let .edit(value):
                 return edit(&state, to: value)
+            case let .touchpadClickOnlySaved(enabled):
+                state.configuration.touchpadClickOnly = enabled
+                state.draft.touchpadClickOnly = enabled
+                return .none
             case .save:
                 return save(&state)
             case .restartStream:
@@ -562,14 +572,23 @@ private struct StreamMenuSettings: Reducer {
         guard state.loaded, value != state.draft else {
             return .none
         }
+        let touchpad: Effect<Action> = value.touchpadClickOnly == state.draft.touchpadClickOnly
+            ? .none
+            : .send(.delegate(.touchpadClickOnlyChanged(value.touchpadClickOnly)))
+        // Touchpad click only is saved with the controls settings at once, so leaving the menu without saving
+        // keeps it.
+        state.configuration.touchpadClickOnly = value.touchpadClickOnly
         state.draft = value
         guard let session = state.session else {
-            return .none
+            return touchpad
         }
-        return .run { [streamSession] _ in
-            await streamSession.tune(session, value)
-        }
-        .cancellable(id: TuneID.push, cancelInFlight: true)
+        return .merge(
+            touchpad,
+            .run { [streamSession] _ in
+                await streamSession.tune(session, value)
+            }
+            .cancellable(id: TuneID.push, cancelInFlight: true)
+        )
     }
 
     private func saved(_ state: inout State, id: UUID, value: StreamTuningConfiguration) -> Effect<Action> {

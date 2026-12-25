@@ -69,19 +69,36 @@
         }
       }
     },
+    "accounts.accountId.idNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 letters and digits that end in =, or the account’s number. It isn’t the name others see."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 = 结尾的 12 个字母和数字，或账户的数字编号。它不是别人看到的名称。"
+          }
+        }
+      }
+    },
     "accounts.accountId.idPlaceholder" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Base64 PSN account ID"
+            "value" : "PSN account ID or number"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Base64 PSN 账户 ID"
+            "value" : "PSN 账户 ID 或数字编号"
           }
         }
       }
@@ -585,13 +602,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That isn’t a Base64 PSN account ID."
+            "value" : "The PSN Account-ID is 12 characters that end in =, or the account’s number."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这不是 Base64 格式的 PSN 账户 ID。"
+            "value" : "PSN 账户 ID 是以 = 结尾的 12 个字符，或账户的数字编号。"
           }
         }
       }
@@ -4285,13 +4302,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Settings → System → Remote Play → Link Device"
+            "value" : "Settings → System → Remote Play → Pair Device"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "设置 → 系统 → 远程游玩 → 关联设备"
+            "value" : "设置 → 系统 → 远程游玩 → 配对设备"
           }
         }
       }
@@ -10661,13 +10678,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Base64"
+            "value" : "ID or number"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Base64"
+            "value" : "ID 或数字编号"
           }
         }
       }
@@ -11348,6 +11365,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "扳机强度不会超过 PS5 上设置的强度。"
+          }
+        }
+      }
+    },
+    "mobile.controls.allTouchpads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad of All Controllers"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有手柄的触摸板"
           }
         }
       }
@@ -13014,6 +13048,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触摸"
+          }
+        }
+      }
+    },
+    "mobile.controls.touchpadClickOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad Click Only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触摸板仅按下"
+          }
+        }
+      }
+    },
+    "mobile.controls.touchpadClickOnlyDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns off controllers' touchpads except for clicks: no swipes or touches. A click still says where on the touchpad it was. For games that take any touch as a click, such as GTA VI."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭手柄触摸板除按下以外的操作：不再滑动或触摸。按下时仍会告知按在触摸板上的位置。适用于把任何触摸都当作按下的游戏，例如 GTA VI。"
           }
         }
       }
@@ -29352,6 +29420,40 @@
         }
       }
     },
+    "playback.menu.stream.touchpadClickOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad click only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触摸板仅按下"
+          }
+        }
+      }
+    },
+    "playback.menu.stream.touchpadClickOnlyDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns off controllers' touchpads except for clicks."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭手柄触摸板除按下以外的操作。"
+          }
+        }
+      }
+    },
     "playback.menu.streamApplyReconnect" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30538,6 +30640,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新启动调制解调器和路由器以重新建立互联网连接。它们可能需要几分钟才能完全重启。"
+          }
+        }
+      }
+    },
+    "playback.touchpadClickOnly.notNow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不"
+          }
+        }
+      }
+    },
+    "playback.touchpadClickOnly.offerBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GTA VI takes any touch on the touchpad as a click, so touching it can open the map. Touchpad click only turns off the touchpad except for clicks. You can also find it in the stream menu's Stream tab."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GTA VI 会把触摸板上的任何触摸都当作按下，因此触碰触摸板可能会打开地图。“触摸板仅按下”会关闭触摸板除按下以外的操作。你也可以在串流菜单的“串流”标签页中找到它。"
+          }
+        }
+      }
+    },
+    "playback.touchpadClickOnly.offerTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Touchpad click only?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要开启“触摸板仅按下”吗？"
+          }
+        }
+      }
+    },
+    "playback.touchpadClickOnly.onDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn it off in the stream menu's Stream tab or in Settings → Controls."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可在串流菜单的“串流”标签页或“设置 → 操控”中关闭。"
+          }
+        }
+      }
+    },
+    "playback.touchpadClickOnly.turnOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启"
           }
         }
       }
@@ -35214,6 +35401,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触摸控制"
+          }
+        }
+      }
+    },
+    "settings.controls.touchpadClickOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad click only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触摸板仅按下"
+          }
+        }
+      }
+    },
+    "settings.controls.touchpadClickOnlyFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns off controllers' touchpads except for clicks: no swipes or touches. A click still says where on the touchpad it was. For games that take any touch as a click, such as GTA VI."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭手柄触摸板除按下以外的操作：不再滑动或触摸。按下时仍会告知按在触摸板上的位置。适用于把任何触摸都当作按下的游戏，例如 GTA VI。"
           }
         }
       }
