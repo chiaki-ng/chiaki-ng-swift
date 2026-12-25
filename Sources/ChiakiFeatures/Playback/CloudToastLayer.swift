@@ -86,7 +86,7 @@ private struct CloudToastCard: View {
                     Text(line)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(detailLineLimit)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -154,7 +154,17 @@ private struct CloudToastCard: View {
             "person.crop.circle.badge.checkmark"
         case .touchpadClickOnly:
             "hand.tap.fill"
+        case .thirtyFrameGame:
+            "film.stack"
         }
+    }
+
+    /// Most details fit two lines; the 30 fps hint's advice needs room to end, with its delay.
+    private var detailLineLimit: Int {
+        if case .thirtyFrameGame = notice.kind {
+            return 4
+        }
+        return 2
     }
 
     private var symbolColor: Color {
@@ -163,7 +173,7 @@ private struct CloudToastCard: View {
              .capturesUploading, .trophyEarned(.bronze), .trialTimeLeft, .invitationJoinFailed:
             .white
         case .screenshotSaved, .recordingSaved, .recordingResumed, .trophyEarned, .invitation, .message,
-             .consoleJoined, .touchpadClickOnly:
+             .consoleJoined, .touchpadClickOnly, .thirtyFrameGame:
             .black.opacity(0.8)
         }
     }
@@ -177,7 +187,7 @@ private struct CloudToastCard: View {
         case .recordingPaused, .recordingLimitReached, .capturesUploading:
             Palette.slate
         case .screenshotSaved, .recordingSaved, .recordingResumed, .invitation, .message, .consoleJoined,
-             .touchpadClickOnly:
+             .touchpadClickOnly, .thirtyFrameGame:
             Palette.accent
         }
     }

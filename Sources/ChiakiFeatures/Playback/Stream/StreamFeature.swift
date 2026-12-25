@@ -1001,7 +1001,7 @@ extension StreamFeature {
             state.followsOwnSession = true
             return .none
         case .cloudStep, .datacenterOffered, .datacenterSelected, .closing, .cloudNotice, .recording,
-             .captureThumbnail:
+             .captureThumbnail, .halfRatePictures:
             return receiveCloud(event, for: id, state: &state)
         case .startRetried(let attempt):
             return retried(attempt, for: id, state: &state)
@@ -1086,8 +1086,25 @@ extension StreamFeature {
             return toast(.recording(banner), state: state)
         case .captureThumbnail(let thumbnail):
             return toast(.thumbnail(thumbnail), state: state)
+        case .halfRatePictures(let advice):
+            return toast(.received(CloudSystemNotice(
+                kind: .thirtyFrameGame,
+                detail: String(localized: Self.detail(advice))
+            )), state: state)
         default:
             return .none
+        }
+    }
+
+    /// The 30 fps hint's detail for what a 30 fps stream would bring.
+    static func detail(_ advice: ThirtyFrameAdvice) -> LocalizedStringResource {
+        switch advice {
+        case .sharperAndSmoother:
+            .playbackThirtyFrameGameDetail
+        case .sharperAndSmootherWithoutHDR:
+            .playbackThirtyFrameGameDetailHDR
+        case .sharper:
+            .playbackThirtyFrameGameDetailSharper
         }
     }
 

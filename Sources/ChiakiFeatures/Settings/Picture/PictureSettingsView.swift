@@ -88,6 +88,7 @@ struct PictureSettingsView: View {
                 output: profile(\.upscaledOutput),
                 upscaler: $store.draft.upscaler,
                 presentation: $store.draft.presentationFrameRate,
+                generatedRate: $store.draft.generatedFrameRate,
                 hdr: store.draft.launchCodec(
                     forPS5: true,
                     route: routeChoice.route,

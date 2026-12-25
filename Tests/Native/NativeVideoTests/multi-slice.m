@@ -62,7 +62,7 @@ int main(int argc, const char **argv) {
     NSArray<NSData *> *units = accessUnits(encoded, header, &maximumNals);
     assert(units.count > 1 && header.length && maximumNals >= minimumNals);
 
-    CNLiveEncodedVideo *decoder = [[CNLiveEncodedVideo alloc] initWithHEVC:NO];
+    CNLiveEncodedVideo *decoder = [[CNLiveEncodedVideo alloc] initWithHEVC:NO tenBit:NO];
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     __block NSUInteger decoded = 0, failed = 0, callbacks = 0;
     __block size_t width = 0, height = 0;
@@ -106,7 +106,7 @@ int main(int argc, const char **argv) {
     [decoder stop];
     NSUInteger streamDecoded = decoded;
     size_t streamWidth = width, streamHeight = height;
-    CNLiveEncodedVideo *recovering = [[CNLiveEncodedVideo alloc] initWithHEVC:NO];
+    CNLiveEncodedVideo *recovering = [[CNLiveEncodedVideo alloc] initWithHEVC:NO tenBit:NO];
     submitted = [recovering submit:header.bytes
                             length:header.length
                             header:header.bytes

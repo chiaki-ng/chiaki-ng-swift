@@ -7,7 +7,9 @@ typedef struct {
 } CNEncodedVideoSubmission;
 
 @interface CNLiveEncodedVideo : NSObject
-- (instancetype)initWithHEVC:(BOOL)hevc;
+/// Creates a decoder for H.264 or HEVC, decoding to 10-bit frames only when `tenBit` is set, for
+/// HDR; an SDR stream is 8-bit, so 8-bit frames lose nothing and are what frame generation takes.
+- (instancetype)initWithHEVC:(BOOL)hevc tenBit:(BOOL)tenBit;
 @property(nonatomic) BOOL hevc;
 @property(nonatomic, readonly) NSUInteger rebuilds;
 - (CNEncodedVideoSubmission)submit:(const uint8_t *)bytes

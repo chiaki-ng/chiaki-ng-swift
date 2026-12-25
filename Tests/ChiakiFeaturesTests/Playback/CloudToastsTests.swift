@@ -222,3 +222,27 @@ private func cloudSource() -> StreamSource {
     await store.send(.stop)
     await store.skipReceivedActions()
 }
+
+@MainActor @Test func aThirtyFrameGameInASixtyFrameStreamSuggestsStreamingAtThirty() async {
+    let calls = StreamSessionCalls()
+    let store = calls.store()
+    await store.send(.start(cloudSource()))
+    await store.send(.event(firstSession, .firstFrame))
+    await store.send(.event(firstSession, .halfRatePictures(.sharperAndSmoother)))
+    let notice = CloudSystemNotice(
+        kind: .thirtyFrameGame,
+        detail: String(localized: .playbackThirtyFrameGameDetail)
+    )
+    await store.receive(.toasts(.received(notice)))
+    #expect(store.state.toasts.shown?.notice.kind == .thirtyFrameGame)
+    #expect(store.state.toasts.shown?.notice.lines == [String(localized: .playbackThirtyFrameGameDetail)])
+    #expect(notice.shownFor == .seconds(20))
+    await store.send(.failed(firstSession, .renderer))
+    await store.receive(.toasts(.clear))
+}
+
+@Test func theThirtyFrameHintOnlyPromisesGeneratedFramesWhereTheyCanBeMade() {
+    #expect(StreamFeature.detail(.sharperAndSmoother) == .playbackThirtyFrameGameDetail)
+    #expect(StreamFeature.detail(.sharperAndSmootherWithoutHDR) == .playbackThirtyFrameGameDetailHDR)
+    #expect(StreamFeature.detail(.sharper) == .playbackThirtyFrameGameDetailSharper)
+}

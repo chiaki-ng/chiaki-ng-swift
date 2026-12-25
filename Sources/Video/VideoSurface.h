@@ -30,6 +30,9 @@ typedef struct {
 @property(nonatomic) CNVideoUpscaler videoUpscaler;
 @property(nonatomic) NSInteger targetOutputHeight;
 @property(nonatomic) NSInteger presentationFrameRate;
+/// How many frames may wait to be shown, from two up to five: two by default, and more while frames
+/// are generated, so those generated before a decoded frame are not dropped as they arrive with it.
+- (void)setWaitingFrames:(NSInteger)count;
 /// When decoded frames reach the screen; CNPresentationModeSynced until set.
 @property(nonatomic) CNPresentationMode presentationMode;
 @property(nonatomic) CNVideoDiagnosticMode videoDiagnosticMode;

@@ -91,6 +91,9 @@ public struct CloudSystemNotice: Equatable, Sendable {
 
         /// Touchpad click only was turned on; the notice's detail says where to turn it off.
         case touchpadClickOnly
+
+        /// The game runs at 30 fps in a 60 fps stream; the notice's detail suggests streaming at 30 fps.
+        case thirtyFrameGame
     }
 
     /// What the console reported.
@@ -122,9 +125,12 @@ public struct CloudSystemNotice: Equatable, Sendable {
         return false
     }
 
-    /// How long the toast stays: longest for a trial running out, then a trophy, an invitation, a message or how
-    /// joining one ended, then anything else.
+    /// How long the toast stays: longest for the 30 fps hint, whose advice takes a while to read, then the touchpad
+    /// notice, a trial running out, a trophy, an invitation, a message or how joining one ended, then anything else.
     public var shownFor: Duration {
+        if kind == .thirtyFrameGame {
+            return .seconds(20)
+        }
         if kind == .touchpadClickOnly {
             return .seconds(10)
         }
@@ -197,6 +203,8 @@ public struct CloudSystemNotice: Equatable, Sendable {
             .cloudNoticeConsoleJoined
         case .touchpadClickOnly:
             .cloudNoticeTouchpadClickOnly
+        case .thirtyFrameGame:
+            .cloudNoticeThirtyFrameGame
         }
     }
 

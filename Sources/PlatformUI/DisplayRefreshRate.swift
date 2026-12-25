@@ -1,3 +1,5 @@
+import ChiakiModels
+
 #if os(macOS)
     import AppKit
 #else
@@ -22,13 +24,31 @@ public enum DisplayRefreshRate {
     }
 
     /// Whether frames generated between a stream's can be shown here: the device can generate them at the
-    /// stream's size, and the screen refreshes at least twice as fast as the stream.
+    /// stream's size, and the screen refreshes at a whole multiple of a rate they can be shown at.
     ///
     /// - Parameters:
     ///   - sourceFPS: The stream's frame rate.
     ///   - height: The stream's height in pixels.
     /// - Returns: `true` when both hold.
     @MainActor public static func showsGeneratedFrames(sourceFPS: Int, height: Int) -> Bool {
-        FrameGenerationSupport.available(height: height) && maximum >= sourceFPS * 2
+        FrameGenerationSupport.available(height: height) && !generatedRates(sourceFPS: sourceFPS).isEmpty
+    }
+
+    /// The rates generated frames can be shown at here for a stream, slowest first.
+    ///
+    /// - Parameter sourceFPS: The stream's frame rate.
+    /// - Returns: The rates; empty when this screen cannot show generated frames evenly.
+    @MainActor public static func generatedRates(sourceFPS: Int) -> [Int] {
+        PresentationFrameRate.generatedRates(sourceFPS: sourceFPS, displayMaximum: maximum)
+    }
+
+    /// The rate generated frames are shown at here for a stream.
+    ///
+    /// - Parameters:
+    ///   - choice: The rate chosen, or `nil` for the fastest.
+    ///   - sourceFPS: The stream's frame rate.
+    /// - Returns: The rate, or `nil` when this screen shows none evenly.
+    @MainActor public static func generatedRate(choice: Int?, sourceFPS: Int) -> Int? {
+        PresentationFrameRate.generatedRate(choice: choice, sourceFPS: sourceFPS, displayMaximum: maximum)
     }
 }

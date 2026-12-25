@@ -52,6 +52,10 @@ public enum StreamSessionEvent: Equatable, Sendable {
     /// The console started or stopped prohibiting its picture from being shown.
     case displayProhibited(Bool)
 
+    /// The 60 fps stream's pictures change only every second frame, as a 30 fps game's do, with what a 30 fps
+    /// stream would bring it.
+    case halfRatePictures(ThirtyFrameAdvice)
+
     /// The stream started or stopped receiving nothing from the console for five seconds while it plays.
     case connectionWaiting(Bool)
 

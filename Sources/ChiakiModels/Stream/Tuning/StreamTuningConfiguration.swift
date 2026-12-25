@@ -3,6 +3,9 @@ public struct StreamTuningConfiguration: Equatable, Sendable {
     /// How often frames are presented.
     public var presentationFrameRate: PresentationFrameRate
 
+    /// The rate generated frames are shown at, or `nil` for the fastest the screen shows evenly.
+    public var generatedFrameRate: Int?
+
     /// The size the picture is upscaled to.
     public var upscaledOutput: UpscaledOutput
 
@@ -65,6 +68,7 @@ public struct StreamTuningConfiguration: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - presentationFrameRate: How often frames are presented.
+    ///   - generatedFrameRate: The rate generated frames are shown at, or `nil` for the fastest.
     ///   - upscaledOutput: The upscaled size.
     ///   - upscaler: The upscaler.
     ///   - nativeHeight: The picture height.
@@ -82,6 +86,7 @@ public struct StreamTuningConfiguration: Equatable, Sendable {
     ///   - launchOptions: The launch settings the stream can change.
     public init(
         presentationFrameRate: PresentationFrameRate = .source,
+        generatedFrameRate: Int? = nil,
         upscaledOutput: UpscaledOutput = .disabled,
         upscaler: VideoUpscaler = .metalFX,
         nativeHeight: Int = 1080,
@@ -99,6 +104,7 @@ public struct StreamTuningConfiguration: Equatable, Sendable {
         launchOptions: StreamLaunchOptions = .unavailable
     ) {
         self.presentationFrameRate = presentationFrameRate
+        self.generatedFrameRate = generatedFrameRate
         self.upscaledOutput = upscaledOutput
         self.upscaler = upscaler
         self.nativeHeight = nativeHeight

@@ -1007,6 +1007,24 @@
         }
       }
     },
+    "cloud.notice.thirtyFrameGame" : {
+      "comment" : "Stream toast when a 60 fps stream carries a game that runs at 30 fps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This game runs at 30 fps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这款游戏以 30 fps 运行"
+          }
+        }
+      }
+    },
     "cloud.notice.touchpadClickOnly" : {
       "extractionState" : "manual",
       "localizations" : {

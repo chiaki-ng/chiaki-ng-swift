@@ -369,7 +369,13 @@ struct StreamMenuPanelContent: View {
             panelTitle(.playbackMenuPanelPicture)
             focused(
                 Toggle(
-                    .playbackMenuPictureGenerateFrames(fps: configuration.sourceFPS * 2),
+                    .playbackMenuPictureGenerateFrames(
+                        fps: PresentationFrameRate.generatedRate(
+                            choice: configuration.generatedFrameRate,
+                            sourceFPS: configuration.sourceFPS,
+                            displayMaximum: PlaybackWindowControl.displayMaximumFramesPerSecond
+                        ) ?? configuration.sourceFPS * 2
+                    ),
                     isOn: generated120
                 ),
                 target: .pictureGenerated,

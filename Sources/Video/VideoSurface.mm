@@ -526,7 +526,8 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 }
 
 - (void)setPresentationFrameRate:(NSInteger)frameRate {
-  NSInteger bounded = frameRate >= 120 ? 120 : (frameRate >= 60 ? 60 : 30);
+  // Streams are 30 or 60, and generated frames reach 90 or 120
+  const NSInteger bounded = std::clamp<NSInteger>(frameRate, 30, 120);
   _presentationFrameRate.store(bounded, std::memory_order_relaxed);
   CNDisplayLinkThread *displayLink = nil;
   {
@@ -537,6 +538,11 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     link.preferredFrameRateRange = CAFrameRateRangeMake(bounded, bounded, bounded);
   }];
   [self updateRefreshRateHint];
+}
+
+- (void)setWaitingFrames:(NSInteger)count {
+  const std::lock_guard lock(_lock);
+  _pending.set_capacity(count > 0 ? static_cast<std::size_t>(count) : 0);
 }
 
 - (NSInteger)presentationFrameRate {

@@ -105,6 +105,7 @@ private struct CloudPictureSettingsForm: View {
                     : $store.draft.psNowUpscaledOutput,
                 upscaler: $store.draft.upscaler,
                 presentation: $store.draft.presentationFrameRate,
+                generatedRate: $store.draft.generatedFrameRate,
                 vsync: vsync,
                 framePacing: $store.draft.framePacing
             )

@@ -50,6 +50,9 @@ public struct CloudPictureSettings: Codable, Equatable, Sendable {
     /// The presentation frame rate.
     public var presentationFrameRate: PresentationFrameRate = .source
 
+    /// The rate generated frames are shown at, or `nil` for the fastest the screen shows evenly.
+    public var generatedFrameRate: Int?
+
     /// How video is placed in the window.
     public var videoFit = VideoFit()
 
@@ -125,6 +128,7 @@ public struct CloudPictureSettings: Codable, Equatable, Sendable {
         framePacing = try values.decodeIfPresent(Bool.self, forKey: .framePacing) ?? false
         presentationFrameRate = try values
             .decodeIfPresent(PresentationFrameRate.self, forKey: .presentationFrameRate) ?? .source
+        generatedFrameRate = try values.decodeIfPresent(Int.self, forKey: .generatedFrameRate)
         if let saving = try? values.decodeIfPresent(CloudCaptureSaving.self, forKey: .captureSaving) {
             captureSaving = saving
         } else if let saves = try decoder.container(keyedBy: LegacyKeys.self)

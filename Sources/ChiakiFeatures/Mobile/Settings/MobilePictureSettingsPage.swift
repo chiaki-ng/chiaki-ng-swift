@@ -108,6 +108,7 @@ private struct MobileConsolePictureForm: View {
                 output: profile(\.upscaledOutput),
                 upscaler: $store.draft.upscaler,
                 presentation: $store.draft.presentationFrameRate,
+                generatedRate: $store.draft.generatedFrameRate,
                 hdr: store.draft.launchCodec(
                     forPS5: true,
                     route: routeChoice.route,
@@ -280,6 +281,7 @@ private struct MobileCloudPictureFields: View {
                     : $store.draft.psNowUpscaledOutput,
                 upscaler: $store.draft.upscaler,
                 presentation: $store.draft.presentationFrameRate,
+                generatedRate: $store.draft.generatedFrameRate,
                 framePacing: $store.draft.framePacing
             )
             .disabled(!store.isEditable)
@@ -477,6 +479,9 @@ private struct MobilePictureDisplayGroup: View {
     /// Whether frames are presented at the native rate or doubled by frame generation.
     @Binding var presentation: PresentationFrameRate
 
+    /// The rate generated frames are shown at, or `nil` for the fastest the screen shows evenly.
+    @Binding var generatedRate: Int?
+
     /// Whether the stream is HDR, which shows that frame generation does not apply.
     var hdr = false
 
@@ -490,6 +495,11 @@ private struct MobilePictureDisplayGroup: View {
     /// size, on a screen that refreshes twice as fast as the stream.
     private var generationOffered: Bool {
         DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height)
+    }
+
+    /// The frame rate choice, as the native rate or a generated one.
+    private var frameRate: Binding<FrameRateChoice> {
+        FrameRateChoice.binding(presentation: $presentation, generatedRate: $generatedRate, fps: fps)
     }
 
     var body: some View {
@@ -513,14 +523,17 @@ private struct MobilePictureDisplayGroup: View {
             .disabled(output == .disabled)
             MobilePickerRow(
                 .mobilePicturePresentationFrameRate,
-                selection: $presentation,
+                selection: frameRate,
                 choices: generationOffered || presentation == .generated120
-                    ? [PresentationFrameRate.source, .generated120]
-                    : [.source]
-            ) { rate in
-                rate == .source
-                    ? .mobilePicturePresentationNative(fps: fps)
-                    : .mobilePicturePresentationGenerated(fps: fps * 2)
+                    ? FrameRateChoice.choices(fps: fps)
+                    : [.native]
+            ) { choice in
+                switch choice {
+                case .native:
+                    .mobilePicturePresentationNative(fps: fps)
+                case .generated(let rate):
+                    .mobilePicturePresentationGenerated(fps: rate)
+                }
             }
             if let fullScreen {
                 MobileToggleRow(

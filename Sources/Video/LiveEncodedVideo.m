@@ -69,14 +69,18 @@ static const CFTimeInterval CNEncodedRebuildInterval = 1.0;
   CNCompressedFramePool *_pool;
   CMVideoFormatDescriptionRef _format;
   NSData *_parameterSets;
+  // Whether HDR asked for 10-bit frames, which HEVC decodes to; worked out with the stream's own
+  // format at each configure, since the stream may switch the codec
+  BOOL _tenBitForHEVC;
   _Atomic(uint32_t) _failureStreak;
   CFAbsoluteTime _rebuiltAt;
   enum { EncodedIdle, EncodedReady, EncodedFailed, EncodedStopped } _phase;
 }
-- (instancetype)initWithHEVC:(BOOL)hevc {
+- (instancetype)initWithHEVC:(BOOL)hevc tenBit:(BOOL)tenBit {
   self = [super init];
   if (self) {
     _hevc = hevc;
+    _tenBitForHEVC = tenBit;
     _decoder = [CNVideoDecoderClient new];
     _pool = [CNCompressedFramePool new];
     if (!_decoder || !_pool) {
@@ -85,8 +89,29 @@ static const CFTimeInterval CNEncodedRebuildInterval = 1.0;
   }
   return self;
 }
+/// Whether HEVC frames of this format decode to 10 bits: when HDR asked for it, or when the stream
+/// itself carries HDR or more than 8 bits, as a guest's host may send.
+- (BOOL)tenBitFor:(CMVideoFormatDescriptionRef)format {
+  if (!_hevc) {
+    return NO;
+  }
+  if (_tenBitForHEVC) {
+    return YES;
+  }
+  CFTypeRef transfer =
+      CMFormatDescriptionGetExtension(format, kCMFormatDescriptionExtension_TransferFunction);
+  if (transfer && (CFEqual(transfer, kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ) ||
+                   CFEqual(transfer, kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG))) {
+    return YES;
+  }
+  CFTypeRef depth =
+      CMFormatDescriptionGetExtension(format, kCMFormatDescriptionExtension_BitsPerComponent);
+  int bits = 0;
+  return depth && CFGetTypeID(depth) == CFNumberGetTypeID() &&
+         CFNumberGetValue((CFNumberRef)depth, kCFNumberIntType, &bits) && bits > 8;
+}
 - (OSStatus)configureWithFormat:(CMVideoFormatDescriptionRef)format sets:(NSData *)sets {
-  OSStatus status = [_decoder configure:format tenBit:_hevc];
+  OSStatus status = [_decoder configure:format tenBit:[self tenBitFor:format]];
   if (status) {
     CFRelease(format);
     return status;
@@ -103,7 +128,7 @@ static const CFTimeInterval CNEncodedRebuildInterval = 1.0;
   _rebuiltAt = CFAbsoluteTimeGetCurrent();
   _rebuilds++;
   atomic_store(&_failureStreak, 0);
-  return [_decoder configure:_format tenBit:_hevc];
+  return [_decoder configure:_format tenBit:[self tenBitFor:_format]];
 }
 - (CNVideoSubmitResult)decode:(const uint8_t *)bytes
                        length:(size_t)length

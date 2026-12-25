@@ -29,6 +29,9 @@ final class NativeStreamPlayer: StreamPlayer {
     private let inputs: InputServices
 
     private var spatialAudio = SpatialAudio()
+    /// What a 30 fps stream would bring this console stream, or `nil` where the stream's frame rate cannot be
+    /// chosen, as for cloud streams.
+    private var thirtyFrameAdvice: ThirtyFrameAdvice?
     private var audio3DAvailable = false
     private var outputRoute: AudioOutputWatcher?
     #if os(iOS)
@@ -122,10 +125,17 @@ final class NativeStreamPlayer: StreamPlayer {
         read(native.requestedStream(), into: &statistics)
         statistics.frameGenerationGenerated = native.generatedFrames?.intValue
         let generation = native.frameGenerationStatistics
+        // The counts are read while frame generation is off too, so turning it back on counts only what
+        // follows in the stream's health
+        statistics.frameGenerationBypassed = generation["bypassed"]?.intValue ?? 0
+        statistics.frameGenerationFailures = generation["failures"]?.intValue ?? 0
+        statistics.frameGenerationProcessed = generation["processed"]?.intValue ?? 0
+        statistics.frameGenerationMicroseconds = generation["processedMicroseconds"]?.intValue ?? 0
+        statistics.frameGenerationSlow = generation["slow"]?.intValue ?? 0
+        statistics.frameGenerationLate = generation["late"]?.intValue ?? 0
+        statistics.frameGenerationBackoffs = generation["backoffs"]?.intValue ?? 0
         if generation["enabled"]?.boolValue == true {
             statistics.frameGenerationSupported = generation["supported"]?.boolValue ?? false
-            statistics.frameGenerationBypassed = generation["bypassed"]?.intValue ?? 0
-            statistics.frameGenerationFailures = generation["failures"]?.intValue ?? 0
             statistics.frameGenerationProblem = native.frameGenerationProblem
         }
         return statistics
@@ -161,6 +171,11 @@ final class NativeStreamPlayer: StreamPlayer {
         }
         native.displayProhibitedHandler = { prohibited in
             deliver(.event(.displayProhibited(prohibited)))
+        }
+        native.halfRatePicturesHandler = { [weak self] in
+            if let advice = self?.thirtyFrameAdvice {
+                deliver(.event(.halfRatePictures(advice)))
+            }
         }
         native.connectionWaitingHandler = { waiting in
             deliver(.event(.connectionWaiting(waiting)))
@@ -236,6 +251,7 @@ final class NativeStreamPlayer: StreamPlayer {
     func disconnect() {
         native.firstFramePresentedHandler = nil
         native.displayProhibitedHandler = nil
+        native.halfRatePicturesHandler = nil
         native.connectionWaitingHandler = nil
         native.loginPINRequestHandler = nil
         native.controllerPasscodeRequestHandler = nil
@@ -416,7 +432,8 @@ extension NativeStreamPlayer {
             upscaler: tuning.upscaler,
             nativeHeight: tuning.nativeHeight,
             sourceFPS: tuning.sourceFPS,
-            generated120: tuning.presentationFrameRate == .generated120 && tuning.frameGenerationAvailable
+            generated120: tuning.presentationFrameRate == .generated120 && tuning.frameGenerationAvailable,
+            generatedRate: tuning.generatedFrameRate
         )
     }
 
@@ -437,12 +454,20 @@ extension NativeStreamPlayer {
         )
         apply(picture.adjustments, reduceBanding: picture.reduceBanding)
         apply(picture.presentationTiming)
+        if !DisplayRefreshRate.showsGeneratedFrames(sourceFPS: 30, height: profile.height) {
+            thirtyFrameAdvice = .sharper
+        } else if codec == .hevcHDR {
+            thirtyFrameAdvice = .sharperAndSmootherWithoutHDR
+        } else {
+            thirtyFrameAdvice = .sharperAndSmoother
+        }
         configure(
             output: profile.upscaledOutput,
             upscaler: picture.upscaler,
             nativeHeight: profile.height,
             sourceFPS: profile.fps,
-            generated120: picture.presentationFrameRate == .generated120 && codec != .hevcHDR
+            generated120: picture.presentationFrameRate == .generated120 && codec != .hevcHDR,
+            generatedRate: picture.generatedFrameRate
         )
         @Dependency(\.logger) var logger
         await logger.log(.videoConfigured(
@@ -463,18 +488,25 @@ extension NativeStreamPlayer {
     ///   - nativeHeight: The stream's picture height.
     ///   - sourceFPS: The stream's frame rate.
     ///   - generated120: Whether in-between frames are generated.
+    ///   - generatedRate: The rate chosen for generated frames, or `nil` for the fastest the screen shows evenly.
     func configure(
         output: UpscaledOutput,
         upscaler: VideoUpscaler,
         nativeHeight: Int,
         sourceFPS: Int = 60,
-        generated120: Bool
+        generated120: Bool,
+        generatedRate choice: Int? = nil
     ) {
         let effectiveOutput = output.compatible(with: nativeHeight)
         native.targetOutputHeight = effectiveOutput.height(source: nativeHeight)
         native.sourceFrameRate = sourceFPS
-        native.frameGenerationEnabled = generated120
-            && PlaybackWindowControl.displayMaximumFramesPerSecond >= sourceFPS * 2
+        let rate = PresentationFrameRate.generatedRate(
+            choice: choice,
+            sourceFPS: sourceFPS,
+            displayMaximum: PlaybackWindowControl.displayMaximumFramesPerSecond
+        )
+        native.frameGenerationRate = rate ?? 0
+        native.frameGenerationEnabled = generated120 && rate != nil
         guard effectiveOutput != .disabled else {
             native.videoUpscaler = .disabled
             return

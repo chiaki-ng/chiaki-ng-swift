@@ -123,7 +123,7 @@ int main(int argc, const char **argv) {
     }
     assert(header.length && frame.length);
     NSData *originalFrame = [frame copy];
-    CNLiveEncodedVideo *decoder = [[CNLiveEncodedVideo alloc] initWithHEVC:hevc];
+    CNLiveEncodedVideo *decoder = [[CNLiveEncodedVideo alloc] initWithHEVC:hevc tenBit:hevc];
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     __block OSStatus decode_status = 0;
     __block unsigned difference = UINT_MAX;
@@ -173,7 +173,7 @@ int main(int argc, const char **argv) {
                    headerLength:0
                          output:output];
     assert(submitted.result == CNVideoSubmitFailed);
-    CNLiveEncodedVideo *bad = [[CNLiveEncodedVideo alloc] initWithHEVC:hevc];
+    CNLiveEncodedVideo *bad = [[CNLiveEncodedVideo alloc] initWithHEVC:hevc tenBit:hevc];
     submitted = [bad submit:invalid
                      length:sizeof invalid
                      header:invalid

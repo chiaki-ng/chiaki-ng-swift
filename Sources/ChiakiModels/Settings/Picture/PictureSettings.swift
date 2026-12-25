@@ -75,6 +75,9 @@ public struct PictureSettings: Codable, Equatable, Sendable {
     /// The presentation frame rate.
     public var presentationFrameRate: PresentationFrameRate = .source
 
+    /// The rate generated frames are shown at, or `nil` for the fastest the screen shows evenly.
+    public var generatedFrameRate: Int?
+
     /// The codec a PS5 streams locally.
     public var localPS5Codec = Codec.hevc
 
@@ -113,7 +116,9 @@ public struct PictureSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case local, remote, upscaler, presentationFrameRate, localPS5Codec, remotePS5Codec, localPS5HDR,
+        case local, remote, upscaler, presentationFrameRate, generatedFrameRate, localPS5Codec,
+             remotePS5Codec,
+             localPS5HDR,
              remotePS5HDR, videoFit, adjustments, reduceBanding, fullScreenStreams, vsync, framePacing
     }
 
@@ -151,6 +156,7 @@ public struct PictureSettings: Codable, Equatable, Sendable {
         }
         presentationFrameRate = try values
             .decodeIfPresent(PresentationFrameRate.self, forKey: .presentationFrameRate) ?? .source
+        generatedFrameRate = try values.decodeIfPresent(Int.self, forKey: .generatedFrameRate)
         localPS5Codec = try values.decodeIfPresent(Codec.self, forKey: .localPS5Codec)?.choice ?? .hevc
         remotePS5Codec = try values.decodeIfPresent(Codec.self, forKey: .remotePS5Codec)?.choice ?? .hevc
         localPS5HDR = try values.decodeIfPresent(Bool.self, forKey: .localPS5HDR) ?? true

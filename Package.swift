@@ -122,7 +122,7 @@ let package = Package(
             swiftSettings: coreInterop + kakusan,
             linkerSettings: [.linkedFramework("GameController")]
         ),
-        .target(name: "PlatformUI"),
+        .target(name: "PlatformUI", dependencies: ["ChiakiModels"]),
         .target(
             name: "DesignSystem",
             dependencies: ["ChiakiModels", "PlatformUI", "ChiakiAssets"],

@@ -261,6 +261,8 @@ public struct PictureDisplayGroup: View {
     @Binding public var upscaler: VideoUpscaler
     /// Whether frames are presented at the native rate or doubled by frame generation.
     @Binding public var presentation: PresentationFrameRate
+    /// The rate generated frames are shown at, or `nil` for the fastest the screen shows evenly.
+    @Binding public var generatedRate: Int?
     /// Whether the stream is HDR, which shows that frame generation does not apply.
     public var hdr: Bool
     /// The full screen streaming toggle's binding, or `nil` to hide the toggle.
@@ -278,6 +280,7 @@ public struct PictureDisplayGroup: View {
     ///   - output: The upscaled output size.
     ///   - upscaler: The upscaling method used when output is upscaled.
     ///   - presentation: Whether frames are presented at the native rate or doubled by frame generation.
+    ///   - generatedRate: The rate generated frames are shown at, or `nil` for the fastest.
     ///   - hdr: Whether the stream is HDR, which shows that frame generation does not apply.
     ///   - fullScreen: The full screen streaming toggle's binding, or `nil` to hide the toggle.
     ///   - vsync: The V-Sync toggle's binding, or `nil` to hide it.
@@ -289,6 +292,7 @@ public struct PictureDisplayGroup: View {
         output: Binding<UpscaledOutput>,
         upscaler: Binding<VideoUpscaler>,
         presentation: Binding<PresentationFrameRate>,
+        generatedRate: Binding<Int?> = .constant(nil),
         hdr: Bool = false,
         fullScreen: Binding<Bool>? = nil,
         vsync: Binding<Bool>? = nil,
@@ -299,6 +303,7 @@ public struct PictureDisplayGroup: View {
         _output = output
         _upscaler = upscaler
         _presentation = presentation
+        _generatedRate = generatedRate
         self.hdr = hdr
         self.fullScreen = fullScreen
         self.vsync = vsync
@@ -316,6 +321,11 @@ public struct PictureDisplayGroup: View {
                 framePacing.wrappedValue = paced
             }
         )
+    }
+
+    /// The frame rate choice, as the native rate or a generated one.
+    private var frameRate: Binding<FrameRateChoice> {
+        FrameRateChoice.binding(presentation: $presentation, generatedRate: $generatedRate, fps: fps)
     }
 
     public var body: some View {
@@ -336,11 +346,12 @@ public struct PictureDisplayGroup: View {
             }
             Divider()
             SettingsRow(.settingsPicturePresentationFrameRate) {
-                Picker(.settingsPicturePresentationFrameRate, selection: $presentation) {
-                    Text(.settingsPicturePresentationNative(fps: fps)).tag(PresentationFrameRate.source)
-                    Text(.settingsPicturePresentationGenerated(fps: fps * 2))
-                        .tag(PresentationFrameRate.generated120)
-                        .disabled(!DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height))
+                Picker(.settingsPicturePresentationFrameRate, selection: frameRate) {
+                    ForEach(FrameRateChoice.choices(fps: fps), id: \.self) { choice in
+                        Text(choice.title(fps: fps)).tag(choice)
+                            .disabled(choice.isGenerated
+                                && !DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height))
+                    }
                 }
             }
             if hdr {

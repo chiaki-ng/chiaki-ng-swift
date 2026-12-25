@@ -102,6 +102,9 @@ typedef struct {
 - (NSArray<NSData *> *)takeAPICaptures;
 @property(nonatomic, copy, nullable) void (^firstFramePresentedHandler)(void);
 @property(nonatomic, copy, nullable) void (^displayProhibitedHandler)(BOOL);
+/// Called once a stream, on the main thread, when a 60 fps stream's pictures change only every
+/// second frame for a while, as a 30 fps game's do.
+@property(nonatomic, copy, nullable) void (^halfRatePicturesHandler)(void);
 @property(nonatomic, copy, nullable) void (^connectionWaitingHandler)(BOOL);
 @property(nonatomic, copy, nullable) void (^playTimeLeftHandler)
     (NSInteger minutes, libchiaking::play::PlayTimeLimit limit);
@@ -146,6 +149,9 @@ typedef struct {
 @property(nonatomic) CNVideoUpscaler videoUpscaler;
 @property(nonatomic) NSInteger targetOutputHeight;
 @property(nonatomic) NSInteger sourceFrameRate;
+/// The rate generated frames are shown at: 2, 3 or 4 times the stream's rate. Frames are not
+/// generated while it is no such multiple of the stream's rate, or 0.
+@property(nonatomic) NSInteger frameGenerationRate;
 @property(nonatomic) BOOL frameGenerationEnabled;
 /// When decoded frames reach the screen: immediate on Mac and synced elsewhere until set. Frame
 /// generation always presents on refresh ticks.

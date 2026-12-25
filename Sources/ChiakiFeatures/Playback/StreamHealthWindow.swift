@@ -55,7 +55,13 @@ public struct StreamHealthWindow {
             \.deliveryGaps,
             \.frameGenerationGeneratedCount,
             \.frameGenerationBypassed,
-            \.frameGenerationFailures
+            \.frameGenerationFailures,
+            \.generatedDrops,
+            \.frameGenerationProcessed,
+            \.frameGenerationMicroseconds,
+            \.frameGenerationSlow,
+            \.frameGenerationLate,
+            \.frameGenerationBackoffs
         ]
     }
 
@@ -129,6 +135,17 @@ public struct StreamHealthWindow {
             : stats.presentation.logDescription
     }
 
+    /// How long interpolations took in the last window, or nothing when none ran.
+    private func interpolationTime(_ growth: [KeyPath<RenderStatistics, Int>: Int]) -> String {
+        let processed = growth[\.frameGenerationProcessed] ?? 0
+        guard processed > 0 else {
+            return ""
+        }
+        let average = Double(growth[\.frameGenerationMicroseconds] ?? 0) / Double(processed) / 1000
+        return String(format: ", interpolation %.1f ms on average", average)
+            + ", \(growth[\.frameGenerationSlow] ?? 0) of \(processed) slower than a frame"
+    }
+
     /// Describes frame generation's last window, or nothing while it is off.
     private func frameGeneration(_ stats: RenderStatistics,
                                  growth: [KeyPath<RenderStatistics, Int>: Int]) -> String {
@@ -141,7 +158,11 @@ public struct StreamHealthWindow {
                 : "not supported on this device, so frames are shown at the stream's rate")
                 + ", generated +\(growth[\.frameGenerationGeneratedCount] ?? 0), "
                 + "passed on +\(growth[\.frameGenerationBypassed] ?? 0), "
-                + "failed +\(growth[\.frameGenerationFailures] ?? 0)"
+                + "failed +\(growth[\.frameGenerationFailures] ?? 0), "
+                + "dropped by the screen +\(growth[\.generatedDrops] ?? 0), "
+                + "too late +\(growth[\.frameGenerationLate] ?? 0), "
+                + "stepped back +\(growth[\.frameGenerationBackoffs] ?? 0)"
+                + interpolationTime(growth)
                 + (stats.frameGenerationProblem.map { ", last problem: \($0)" } ?? "")
     }
 

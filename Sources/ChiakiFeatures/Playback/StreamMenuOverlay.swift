@@ -701,11 +701,14 @@ extension StreamMenuOverlay {
         }
     }
 
-    /// Whether generated 120 fps presentation can be offered, which needs the feature available and a display
-    /// that refreshes at least twice as fast as the stream's source frame rate.
+    /// Whether generated frames can be offered, which needs the feature available and a display that
+    /// refreshes at a whole multiple of a rate they can be shown at.
     var frameGenerationEligible: Bool {
         store.draft.frameGenerationAvailable
-            && PlaybackWindowControl.displayMaximumFramesPerSecond >= store.draft.sourceFPS * 2
+            && !PresentationFrameRate.generatedRates(
+                sourceFPS: store.draft.sourceFPS,
+                displayMaximum: PlaybackWindowControl.displayMaximumFramesPerSecond
+            ).isEmpty
     }
 
     private func diagnosticsBinding<Value>(

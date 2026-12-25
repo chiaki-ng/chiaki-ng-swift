@@ -376,8 +376,29 @@ class CNStreamRelay final : public chiaki_bridge::StreamListener {
 };
 
 static const uint32_t CNRumblePending = 1u << 16;
+/// The grid of points each picture's brightness is compared at.
+static constexpr size_t CNPictureColumns = 32;
+static constexpr size_t CNPictureRows = 18;
+static constexpr size_t CNPicturePoints = CNPictureColumns * CNPictureRows;
+/// Pictures in each check of whether every second one repeats, and checks in a row that must find
+/// it.
+static constexpr NSUInteger CNPictureCheckLength = 300;
+static constexpr NSUInteger CNPictureChecksNeeded = 3;
+
 @implementation CNLiveVideoPlayer {
+  // Each decoded picture's brightness at a grid of points, to tell when a 60 fps stream carries a
+  // 30 fps game: every second picture then repeats the one before, whatever it encodes to
+  os_unfair_lock _pictureLock;
+  uint8_t _picture[CNPicturePoints];
+  BOOL _hasPicture;
+  BOOL _previousRepeated;
+  NSUInteger _checkedPictures;
+  NSUInteger _alternateRepeats;
+  NSUInteger _halfRateChecks;
+  BOOL _halfRateReported;
   CNLiveEncodedVideo *_encodedDecoder;
+  // How many frames are shown for each decoded one while frames are generated: 2, or 4
+  NSInteger _frameGenerationRate;
   CNVideoSurface *_surface;
   std::unique_ptr<CNStreamRelay> _relay;
   video::Exclusive<chiaki_bridge::Stream> _stream;
@@ -670,16 +691,32 @@ static const uint32_t CNRumblePending = 1u << 16;
 - (void)setSourceFrameRate:(NSInteger)frameRate {
   _sourceFrameRate = frameRate == 30 ? 30 : 60;
   [_frameInterpolation setSourceFrameRate:_sourceFrameRate];
-  _surface.presentationFrameRate = _sourceFrameRate * (self.generating ? 2 : 1);
+  [self applyFrameGeneration];
+}
+- (void)setFrameGenerationRate:(NSInteger)rate {
+  _frameGenerationRate = rate;
+  [self applyFrameGeneration];
+}
+- (NSInteger)frameGenerationRate {
+  return _frameGenerationRate;
 }
 - (NSInteger)sourceFrameRate {
   return _sourceFrameRate == 30 ? 30 : 60;
 }
+/// How many frames are shown for each decoded one at the generated rate: 2 to 4, or 0 when the
+/// rate is no such multiple of the stream's, as when a guest stream's rate turns out other than
+/// expected.
+- (NSInteger)frameGenerationFactor {
+  const NSInteger source = self.sourceFrameRate;
+  if (_frameGenerationRate <= 0 || _frameGenerationRate % source != 0) {
+    return 0;
+  }
+  const NSInteger factor = _frameGenerationRate / source;
+  return factor >= 2 && factor <= 4 ? factor : 0;
+}
 - (void)setFrameGenerationEnabled:(BOOL)enabled {
   _frameGenerationEnabled = enabled;
-  _surface.presentationFrameRate = self.sourceFrameRate * (self.generating ? 2 : 1);
-  [_frameInterpolation setEnabled:enabled];
-  [self applyPresentationMode];
+  [self applyFrameGeneration];
 }
 - (void)setPresentationMode:(CNPresentationMode)mode {
   _presentationMode = mode;
@@ -692,11 +729,26 @@ static const uint32_t CNRumblePending = 1u << 16;
 - (void)applyPresentationMode {
   _surface.presentationMode = self.generating ? CNPresentationModePaced : _presentationMode;
 }
-/// Whether frames are generated: frame generation is on and this device can generate them.
-/// Otherwise the stream is shown at its own rate, since decoded frames alone on doubled refresh
-/// ticks land unevenly.
+/// Whether frames are generated: frame generation is on, this device can generate them and the
+/// interpolator takes the stream's frames. Otherwise the stream is shown at its own rate, since
+/// decoded frames alone on doubled refresh ticks land unevenly.
 - (BOOL)generating {
-  return _frameGenerationEnabled && _frameInterpolation.supported;
+  return _frameGenerationEnabled && self.frameGenerationFactor >= 2 &&
+         _frameInterpolation.supported && !_frameInterpolation.declining;
+}
+/// Shows frames at the generated rate, on paced refresh ticks, while frames are generated, and at
+/// the stream's own rate in the chosen presentation mode otherwise.
+- (void)applyFrameGeneration {
+  const NSInteger factor = self.frameGenerationFactor;
+  if (factor >= 2) {
+    [_frameInterpolation setFramesBetween:factor - 1];
+  }
+  [_frameInterpolation setEnabled:_frameGenerationEnabled && factor >= 2];
+  const BOOL generating = self.generating;
+  // The frames generated before a decoded one, the decoded one, and one more
+  [_surface setWaitingFrames:generating ? factor + 1 : 2];
+  _surface.presentationFrameRate = self.sourceFrameRate * (generating ? factor : 1);
+  [self applyPresentationMode];
 }
 - (BOOL)frameGenerationEnabled {
   return _frameGenerationEnabled;
@@ -877,6 +929,7 @@ static const uint32_t CNRumblePending = 1u << 16;
   _hapticRumbleLock = OS_UNFAIR_LOCK_INIT;
   _streamLock = OS_UNFAIR_LOCK_INIT;
   _hapticPathLock = OS_UNFAIR_LOCK_INIT;
+  _pictureLock = OS_UNFAIR_LOCK_INIT;
   _hapticPath = std::make_shared<const CNHapticPath>();
   _hapticAudioQueue =
       dispatch_queue_create("io.streetpea.chiaki.haptic-audio", DISPATCH_QUEUE_SERIAL);
@@ -895,6 +948,13 @@ static const uint32_t CNRumblePending = 1u << 16;
   _chatVolume = 1;
   _audioBufferMilliseconds = chiaki_bridge::PlayBridge::audio_buffering().usual_ms;
   _frameInterpolation = [CNFrameInterpolationClient new];
+  __weak CNLiveVideoPlayer *weakSelf = self;
+  // On the main thread, like every other change to how frames are shown, so the latest wins
+  _frameInterpolation.decliningChanged = ^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weakSelf applyFrameGeneration];
+    });
+  };
   return self;
 }
 - (void)deliverEvent:(dispatch_block_t)event {
@@ -1220,6 +1280,7 @@ static const uint32_t CNRumblePending = 1u << 16;
   }
   _kakusanSession.fetch_add(1);
   _restRefused = NO;
+  [self resetPictureCheck];
   chiaki_bridge::Stream *stream = [self openStream];
   if (_kakusanArmed && ![self applyKakusanHost:*stream]) {
     [self refuseStart:completion];
@@ -1256,7 +1317,8 @@ static const uint32_t CNRumblePending = 1u << 16;
   const auto route =
       overInternet ? libchiaking::consoles::Route::internet : libchiaking::consoles::Route::home;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-    self->_encodedDecoder = [[CNLiveEncodedVideo alloc] initWithHEVC:self->_requestedHEVC];
+    self->_encodedDecoder = [[CNLiveEncodedVideo alloc] initWithHEVC:self->_requestedHEVC
+                                                              tenBit:self->_requestedHDR];
     const chiaki_bridge::StreamOutcome outcome = stream->run_console(account, hardware, route);
     NSString *diagnostics = [CNLiveVideoPlayer stringOf:outcome.diagnostics()];
     [self concludeStream:diagnostics
@@ -1283,6 +1345,7 @@ static const uint32_t CNRumblePending = 1u << 16;
     return;
   }
   _restRefused = NO;
+  [self resetPictureCheck];
   chiaki_bridge::Stream *stream = [self openStream];
   const BOOL hevc = psCloud;
   const BOOL dynamicRange = hevc && hdr;
@@ -1325,7 +1388,8 @@ static const uint32_t CNRumblePending = 1u << 16;
   _phase.store(CNPlayerRunning);
   const chiaki_bridge::Bytes account = [CNLiveVideoPlayer bytesOf:accountID];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    self->_encodedDecoder = [[CNLiveEncodedVideo alloc] initWithHEVC:self->_requestedHEVC];
+    self->_encodedDecoder = [[CNLiveEncodedVideo alloc] initWithHEVC:self->_requestedHEVC
+                                                              tenBit:self->_requestedHDR];
     const chiaki_bridge::StreamOutcome outcome = stream->run_cloud(account, start);
     NSString *diagnostics = [CNLiveVideoPlayer stringOf:outcome.diagnostics()];
     [self concludeStream:diagnostics
@@ -1798,7 +1862,90 @@ static const uint32_t CNRumblePending = 1u << 16;
   const auto stream = [self runningStream];
   return stream && stream->remove_couch_player((uint8_t)pad);
 }
+/// Starts the check of whether pictures repeat afresh, for a new stream.
+- (void)resetPictureCheck {
+  os_unfair_lock_lock(&_pictureLock);
+  _hasPicture = NO;
+  _previousRepeated = NO;
+  _checkedPictures = 0;
+  _alternateRepeats = 0;
+  _halfRateChecks = 0;
+  _halfRateReported = NO;
+  os_unfair_lock_unlock(&_pictureLock);
+}
+/// Compares a decoded picture with the one before it, and reports once a stream when every second
+/// picture of a 60 fps stream kept repeating the one before for several checks in a row. A picture
+/// repeats when the two differ by less than a step in 256 on average; only a repeat that follows a
+/// picture that moved counts, so a still scene, where every picture repeats, does not.
+- (void)notePicture:(CVPixelBufferRef)surface {
+  if (_sourceFrameRate != 60 || CVPixelBufferGetPlaneCount(surface) < 1) {
+    return;
+  }
+  os_unfair_lock_lock(&_pictureLock);
+  const BOOL done = _halfRateReported;
+  os_unfair_lock_unlock(&_pictureLock);
+  if (done ||
+      CVPixelBufferLockBaseAddress(surface, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
+    return;
+  }
+  const OSType format = CVPixelBufferGetPixelFormatType(surface);
+  const BOOL wide = format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
+                    format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
+  const auto *luma = static_cast<const uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(surface, 0));
+  const size_t row = CVPixelBufferGetBytesPerRowOfPlane(surface, 0);
+  const size_t width = CVPixelBufferGetWidthOfPlane(surface, 0);
+  const size_t height = CVPixelBufferGetHeightOfPlane(surface, 0);
+  uint8_t picture[CNPicturePoints];
+  for (size_t y = 0; y < CNPictureRows; y++) {
+    for (size_t x = 0; x < CNPictureColumns; x++) {
+      const size_t px = (2 * x + 1) * width / (2 * CNPictureColumns);
+      const size_t py = (2 * y + 1) * height / (2 * CNPictureRows);
+      if (wide) {
+        uint16_t value = 0;
+        memcpy(&value, luma + py * row + px * 2, 2);
+        picture[y * CNPictureColumns + x] = static_cast<uint8_t>(value >> 8);
+      } else {
+        picture[y * CNPictureColumns + x] = luma[py * row + px];
+      }
+    }
+  }
+  CVPixelBufferUnlockBaseAddress(surface, kCVPixelBufferLock_ReadOnly);
+  BOOL report = NO;
+  os_unfair_lock_lock(&_pictureLock);
+  if (_hasPicture) {
+    unsigned difference = 0;
+    for (size_t index = 0; index < CNPicturePoints; index++) {
+      difference += static_cast<unsigned>(std::abs(picture[index] - _picture[index]));
+    }
+    const BOOL repeated = difference < CNPicturePoints;
+    _alternateRepeats += repeated && !_previousRepeated ? 1 : 0;
+    _previousRepeated = repeated;
+    if (++_checkedPictures == CNPictureCheckLength) {
+      // Every second picture of a 30 fps game repeats: allow for a few that do not
+      const BOOL halfRate = _alternateRepeats * 5 >= CNPictureCheckLength * 2;
+      _halfRateChecks = halfRate ? _halfRateChecks + 1 : 0;
+      _checkedPictures = 0;
+      _alternateRepeats = 0;
+      if (_halfRateChecks >= CNPictureChecksNeeded) {
+        _halfRateReported = YES;
+        report = YES;
+      }
+    }
+  }
+  memcpy(_picture, picture, sizeof(picture));
+  _hasPicture = YES;
+  os_unfair_lock_unlock(&_pictureLock);
+  if (report) {
+    CNLiveVideoPlayer *player = self;
+    [self deliverEvent:^{
+      if (player.halfRatePicturesHandler) {
+        player.halfRatePicturesHandler();
+      }
+    }];
+  }
+}
 - (void)presentSurface:(CVPixelBufferRef)surface {
+  [self notePicture:surface];
   CNVideoSurface *videoSurface = _surface;
   [_frameInterpolation offer:surface
                      handler:^(CVPixelBufferRef output, BOOL generated) {
@@ -1969,6 +2116,7 @@ static const uint32_t CNRumblePending = 1u << 16;
   _kakusanArmed = NO;
   _kakusanSession.fetch_add(1);
   _restRefused = NO;
+  [self resetPictureCheck];
   chiaki_bridge::Stream *stream = [self openStream];
   _requestedHeight = 0;
   _requestedFPS = 0;
@@ -1983,7 +2131,7 @@ static const uint32_t CNRumblePending = 1u << 16;
   _phase.store(CNPlayerRunning);
   const BOOL forcesPortGuessing = _portGuessingForced;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-    self->_encodedDecoder = [[CNLiveEncodedVideo alloc] initWithHEVC:NO];
+    self->_encodedDecoder = [[CNLiveEncodedVideo alloc] initWithHEVC:NO tenBit:NO];
     const chiaki_bridge::GuestOutcome outcome = stream->join_kakusan(
         std::string_view{static_cast<const char *>(block.bytes), block.length}, forcesPortGuessing);
     NSString *diagnostics = [CNLiveVideoPlayer stringOf:outcome.diagnostics()];

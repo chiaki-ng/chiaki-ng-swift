@@ -263,8 +263,15 @@ import Testing
     _ = window.poll(at: 5)
     stats.frameGenerationGenerated = 310
     stats.frameGenerationFailures = 2
+    stats.frameGenerationProcessed = 300
+    stats.frameGenerationMicroseconds = 3_600_000
+    stats.frameGenerationSlow = 15
     let running = window.report(stats, controller: "pad", at: 5)
-    #expect(running.message.contains("frame generation supported, generated +300, passed on +0, failed +2"))
+    #expect(running.message
+        .contains(
+            "frame generation supported, generated +300, passed on +0, failed +2, dropped by the screen +0, "
+                + "too late +0, stepped back +0, interpolation 12.0 ms on average, 15 of 300 slower than a frame"
+        ))
     stats.frameGenerationProblem = "frames are 1920x1088, not 1920x1080 or 1280x720"
     #expect(window.report(stats, controller: "pad", at: 7).message
         .contains("last problem: frames are 1920x1088, not 1920x1080 or 1280x720"))

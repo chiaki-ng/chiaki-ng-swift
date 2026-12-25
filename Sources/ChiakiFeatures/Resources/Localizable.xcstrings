@@ -30406,6 +30406,60 @@
         }
       }
     },
+    "playback.thirtyFrameGameDetail" : {
+      "comment" : "Detail of the toast saying the game runs at 30 fps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream it at 30 fps in Picture settings for a sharper picture and smoother generated frames, the latter adds some delay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“画质”设置中以 30 fps 串流，画面更清晰，生成的帧也更流畅，后者会增加一些延迟。"
+          }
+        }
+      }
+    },
+    "playback.thirtyFrameGameDetailHDR" : {
+      "comment" : "Detail of the toast saying the game runs at 30 fps, while the stream is HDR, which frame generation cannot use.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream it at 30 fps in Picture settings for a sharper picture. With HDR off, frame generation can also make it smoother, with some delay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“画质”设置中以 30 fps 串流，画面更清晰。关闭 HDR 后，帧生成还能让画面更流畅，但会增加一些延迟。"
+          }
+        }
+      }
+    },
+    "playback.thirtyFrameGameDetailSharper" : {
+      "comment" : "Detail of the toast saying the game runs at 30 fps, where frames cannot be generated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream it at 30 fps in Picture settings for a sharper picture."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“画质”设置中以 30 fps 串流，画面更清晰。"
+          }
+        }
+      }
+    },
     "playback.tips.connectionSpeedHeading" : {
       "extractionState" : "manual",
       "localizations" : {

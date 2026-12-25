@@ -26,6 +26,7 @@ enum StreamTuning {
             let generationAvailable = await Self.generatesFrames(fps: profile.fps, height: profile.height)
             return StreamTuningConfiguration(
                 presentationFrameRate: value.presentationFrameRate,
+                generatedFrameRate: value.generatedFrameRate,
                 upscaledOutput: profile.upscaledOutput,
                 upscaler: value.upscaler,
                 nativeHeight: profile.height,
@@ -51,6 +52,7 @@ enum StreamTuning {
             let generationAvailable = await Self.generatesFrames(fps: 60, height: height)
             return StreamTuningConfiguration(
                 presentationFrameRate: value.presentationFrameRate,
+                generatedFrameRate: value.generatedFrameRate,
                 upscaledOutput: value.output(for: service),
                 upscaler: value.upscaler,
                 nativeHeight: height,
@@ -96,6 +98,7 @@ enum StreamTuning {
             var value = try await accountService.storage().settings.value(SettingKeys.picture)
             value = configuration.launch.applied(to: value, route: route, ps5: ps5)
             value.presentationFrameRate = configuration.presentationFrameRate
+            value.generatedFrameRate = configuration.generatedFrameRate
             value[route].upscaledOutput = configuration.upscaledOutput
             value.upscaler = configuration.upscaler
             value.videoFit = configuration.videoFit
@@ -109,6 +112,7 @@ enum StreamTuning {
             var value = try await accountService.storage().settings.value(SettingKeys.cloudPicture)
             value = configuration.launch.applied(to: value, service: service)
             value.presentationFrameRate = configuration.presentationFrameRate
+            value.generatedFrameRate = configuration.generatedFrameRate
             if service == "pscloud" {
                 value.upscaledOutput = configuration.upscaledOutput
             } else {
