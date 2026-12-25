@@ -22,9 +22,6 @@ struct GameInputLane {
         var touches = ControllerTouchSlots.empty
         /// Whether to hide the controller's own touchpad click while overlay input is using the touchpad.
         var suppressTouchpadClick = false
-        /// Whether ``touches`` are fingers on a controller's touchpad, which touchpad click only holds back,
-        /// rather than the keyboard, mouse or on-screen touchpad.
-        var touchesFromController = false
     }
 
     /// How a lane is configured: which device it reads, how its input maps to the console and which shortcuts
@@ -287,11 +284,7 @@ struct GameInputLane {
 
     /// Builds the PlayStation controller state to send to the console, merging mapped controller input,
     /// overlay input, emulated touchpad, stick gyro taps, motion and adaptive trigger state.
-    ///
-    /// - Parameter clickOnly: Whether a controller's touches only go through while the touchpad is clicked,
-    ///   after mapping, so a button mapped to the click lets them through; the right stick's touches always do.
-    /// - Returns: The state to send.
-    func state(clickOnly: Bool = false) -> ControllerState {
+    func state() -> ControllerState {
         let effective = axes.indices.map {
             blockedAxes.contains($0) || (touch.capturesRightStick && Self.rightStick.contains($0))
                 ? 0
@@ -315,10 +308,6 @@ struct GameInputLane {
         if state.touches.isEmpty, !pressed.isEmpty {
             state.touches = pressed
             state.buttons |= PlayStationControl.touchpad.bit ?? 0
-        }
-        if clickOnly, overlay.touchesFromController,
-           state.buttons & (PlayStationControl.touchpad.bit ?? 0) == 0 {
-            state.touches = .empty
         }
         if touch.clicking {
             state.buttons |= PlayStationControl.touchpad.bit ?? 0
@@ -592,5 +581,15 @@ extension GameInputLane {
             touch.stick(x: Double(axes[2]) / 32767, y: Double(axes[3]) / 32767)
         }
         return Outcome(changed: true)
+    }
+}
+
+extension ControllerState {
+    /// Sends no touches unless the touchpad is clicked, for touchpad click only: applied last before a state is
+    /// sent, so it covers every source of touches, and a button mapped to the click counts as one.
+    mutating func keepTouchesOnlyWhileClicked() {
+        if buttons & (PlayStationControl.touchpad.bit ?? 0) == 0 {
+            touches = .empty
+        }
     }
 }

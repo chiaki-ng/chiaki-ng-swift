@@ -11375,13 +11375,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Touchpad of All Controllers"
+            "value" : "All Touchpads"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "所有手柄的触摸板"
+            "value" : "所有触摸板"
           }
         }
       }
@@ -13075,13 +13075,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns off controllers' touchpads except for clicks: no swipes or touches. A click still says where on the touchpad it was. For games that take any touch as a click, such as GTA VI."
+            "value" : "Turns off the touchpad except for clicks, on controllers and on the screen: no swipes or touches. A click still says where on the touchpad it was. For games that take any touch as a click, such as GTA VI."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭手柄触摸板除按下以外的操作：不再滑动或触摸。按下时仍会告知按在触摸板上的位置。适用于把任何触摸都当作按下的游戏，例如 GTA VI。"
+            "value" : "关闭手柄和屏幕上触摸板除按下以外的操作：不再滑动或触摸。按下时仍会告知按在触摸板上的位置。适用于把任何触摸都当作按下的游戏，例如 GTA VI。"
           }
         }
       }
@@ -29477,13 +29477,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns off controllers' touchpads except for clicks."
+            "value" : "Turns off the touchpad except for clicks, on controllers and on the screen."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭手柄触摸板除按下以外的操作。"
+            "value" : "关闭手柄和屏幕上触摸板除按下以外的操作。"
           }
         }
       }
@@ -35462,13 +35462,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns off controllers' touchpads except for clicks: no swipes or touches. A click still says where on the touchpad it was. For games that take any touch as a click, such as GTA VI."
+            "value" : "Turns off the touchpad except for clicks, on controllers and on the screen: no swipes or touches. A click still says where on the touchpad it was. For games that take any touch as a click, such as GTA VI."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭手柄触摸板除按下以外的操作：不再滑动或触摸。按下时仍会告知按在触摸板上的位置。适用于把任何触摸都当作按下的游戏，例如 GTA VI。"
+            "value" : "关闭手柄和屏幕上触摸板除按下以外的操作：不再滑动或触摸。按下时仍会告知按在触摸板上的位置。适用于把任何触摸都当作按下的游戏，例如 GTA VI。"
           }
         }
       }

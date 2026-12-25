@@ -63,8 +63,8 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
     /// button mapped to the touchpad presses it.
     public var touchpadTapClicks = true
 
-    /// Whether controllers' touchpads only reach the console while clicked, for games that take any touch as a
-    /// click. A click still carries where on the touchpad it was; the right stick's touches still go through.
+    /// Whether touches only reach the console while the touchpad is clicked, whatever makes them, for games that
+    /// take any touch as a click. A click still carries where on the touchpad it was.
     public var touchpadClickOnly = false
 
     /// Whether the stream has already offered to turn on ``touchpadClickOnly`` for a game that needs it.

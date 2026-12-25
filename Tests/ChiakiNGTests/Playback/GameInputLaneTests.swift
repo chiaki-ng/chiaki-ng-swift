@@ -415,26 +415,48 @@ private let rightStickButton = PlayStationControl.rightStickButton.bit ?? 0
 
 private let resting = ControllerTouchSlots(first: ControllerTouch(id: 1, x: 300, y: 400))
 
+/// The state a lane sends with touchpad click only on.
+private func clickOnly(_ lane: GameInputLane) -> ControllerState {
+    var state = lane.state()
+    state.keepTouchesOnlyWhileClicked()
+    return state
+}
+
 @Test func touchpadClickOnlyHoldsBackControllerTouchesUntilTheTouchpadIsClicked() {
     var subject = lane()
     _ = subject.setLive(true)
-    subject.overlay = GameInputLane.Overlay(touches: resting, touchesFromController: true)
-    #expect(subject.state(clickOnly: false).touches == resting)
-    #expect(subject.state(clickOnly: true).touches.isEmpty)
+    subject.overlay = GameInputLane.Overlay(touches: resting)
+    #expect(subject.state().touches == resting)
+    #expect(clickOnly(subject).touches.isEmpty)
     _ = subject.apply(button(20, down: true))
-    let clicked = subject.state(clickOnly: true)
+    let clicked = clickOnly(subject)
     #expect(clicked.buttons & touchpad == touchpad)
     #expect(clicked.touches == resting)
 }
 
-@Test func touchpadClickOnlyLeavesTheKeyboardAndOnScreenTouchpadAlone() {
+@Test func touchpadClickOnlyHoldsBackOnScreenAndKeyboardTouchesUntilTheyClick() {
     var subject = lane()
     _ = subject.setLive(true)
     subject.overlay = GameInputLane.Overlay(touches: resting)
-    #expect(subject.state(clickOnly: true).touches == resting)
+    #expect(clickOnly(subject).touches.isEmpty)
+    var clicked = ControllerState()
+    clicked.buttons = touchpad
+    subject.overlay = GameInputLane.Overlay(keys: clicked, touches: resting)
+    #expect(clickOnly(subject).touches == resting)
 }
 
-@Test func aButtonMappedToTheTouchpadClickLetsControllerTouchesThrough() {
+@Test func touchpadClickOnlyCoversTheTouchesTheKeyboardSeatSends() {
+    var state = ControllerState()
+    state.touches = resting
+    state.keepTouchesOnlyWhileClicked()
+    #expect(state.touches.isEmpty)
+    state.touches = resting
+    state.buttons = touchpad
+    state.keepTouchesOnlyWhileClicked()
+    #expect(state.touches == resting)
+}
+
+@Test func aButtonMappedToTheTouchpadClickLetsTouchesThrough() {
     var preset = InputPreset.standard
     preset.bindings.append(InputBinding(source: .gamepadButton, code: 21, label: "", target: .touchpad))
     var subject = GameInputLane(GameInputLane.Assignment(
@@ -447,15 +469,15 @@ private let resting = ControllerTouchSlots(first: ControllerTouch(id: 1, x: 300,
         blocksStreamMenuChord: false
     ))
     _ = subject.setLive(true)
-    subject.overlay = GameInputLane.Overlay(touches: resting, touchesFromController: true)
-    #expect(subject.state(clickOnly: true).touches.isEmpty)
+    subject.overlay = GameInputLane.Overlay(touches: resting)
+    #expect(clickOnly(subject).touches.isEmpty)
     _ = subject.apply(button(21, down: true))
-    #expect(subject.state(clickOnly: true).touches == resting)
+    #expect(clickOnly(subject).touches == resting)
 }
 
 @Test func touchpadClickOnlyHoldsBackASecondPlayersTouchesToo() {
     var seat = lane(playerOne: false)
     _ = seat.setLive(true)
-    seat.overlay = GameInputLane.Overlay(touches: resting, touchesFromController: true)
-    #expect(seat.state(clickOnly: true).touches.isEmpty)
+    seat.overlay = GameInputLane.Overlay(touches: resting)
+    #expect(clickOnly(seat).touches.isEmpty)
 }

@@ -24,6 +24,9 @@ final class KeyboardTouchOverlay {
     private let keyboard: StreamKeyboardInput
     private let touchpad: TouchpadInput
     private let seats: CouchSeatInput
+    /// Whether touchpads only reach the console while clicked, which the keyboard's own couch seat applies
+    /// itself, since its state does not go through the pipeline.
+    private var touchpadClickOnly = false
 
     /// Creates the keyboard and touchpads of a stream.
     ///
@@ -52,6 +55,7 @@ final class KeyboardTouchOverlay {
             onScreen: configuration.onScreenTouchpad
         )
         touchpad.allowClicks(configuration.touchpadTapClicks)
+        touchpadClickOnly = configuration.touchpadClickOnly
         environment.pipeline.setTouchpadClickOnly(configuration.touchpadClickOnly)
     }
 
@@ -125,6 +129,12 @@ final class KeyboardTouchOverlay {
         }
         touchpad.enable(configuration.onScreenTouchpad)
         touchpad.allowClicks(configuration.touchpadTapClicks)
+        if touchpadClickOnly != configuration.touchpadClickOnly {
+            touchpadClickOnly = configuration.touchpadClickOnly
+            if seats.keyboardPad != 0 {
+                submitSeat(active: true)
+            }
+        }
         environment.pipeline.setTouchpadClickOnly(configuration.touchpadClickOnly)
         environment.sendVirtualGamepad(.preferred(configuration.virtualGamepad))
     }
@@ -251,7 +261,10 @@ final class KeyboardTouchOverlay {
     ///
     /// - Parameter active: Whether the stream has input.
     func submitSeat(active: Bool) {
-        let state = touchpad.applying(to: keyboard.state, active: active, keyboardPad: seats.keyboardPad)
+        var state = touchpad.applying(to: keyboard.state, active: active, keyboardPad: seats.keyboardPad)
+        if touchpadClickOnly {
+            state.keepTouchesOnlyWhileClicked()
+        }
         guard seats.keyboardPad != 0, state != seats.keyboardLast else {
             return
         }
@@ -276,8 +289,7 @@ final class KeyboardTouchOverlay {
             touches: physical
                 ? touchpad.physicalTouches
                 : keys.touches,
-            suppressTouchpadClick: !touchpad.physicalClickAllowed(keyboardPad: seats.keyboardPad),
-            touchesFromController: physical
+            suppressTouchpadClick: !touchpad.physicalClickAllowed(keyboardPad: seats.keyboardPad)
         ))
     }
 

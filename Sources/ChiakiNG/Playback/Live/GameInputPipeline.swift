@@ -438,7 +438,10 @@ final class GameInputPipeline: @unchecked Sendable {
         guard let lane = lanes[pad], lane.live, let player = binding?.player else {
             return nil
         }
-        let state = lane.state(clickOnly: touchpadClickOnly)
+        var state = lane.state()
+        if touchpadClickOnly {
+            state.keepTouchesOnlyWhileClicked()
+        }
         guard state.differsForConsole(from: lane.last) else {
             return nil
         }
