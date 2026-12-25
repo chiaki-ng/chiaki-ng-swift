@@ -38,3 +38,10 @@ import Testing
     configuration.touchpadClickOnly = true
     #expect(!TouchpadClickOnlyGame.offers(configuration, launched: "GTA VI", mostRecent: nil))
 }
+
+@Test func theScreenClicksAutomaticallyOnlyWithoutAControllerClick() {
+    #expect(TouchpadTapClicks.automatic.clicks(controllerClicks: false))
+    #expect(!TouchpadTapClicks.automatic.clicks(controllerClicks: true))
+    #expect(TouchpadTapClicks.always.clicks(controllerClicks: true))
+    #expect(!TouchpadTapClicks.off.clicks(controllerClicks: false))
+}

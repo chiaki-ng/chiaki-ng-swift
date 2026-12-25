@@ -13160,13 +13160,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When off, the screen only touches; press the touchpad with a controller button mapped to it instead."
+            "value" : "Automatic clicks from the screen only while the controller can't click the touchpad itself, so a resting finger doesn't click by mistake. Always adds the screen as an extra click. Off only touches."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭后，屏幕只作触摸；请改用映射到触摸板的手柄按键来按下。"
+            "value" : "“自动”仅在手柄自身无法按下触摸板时才通过屏幕按下，以免手指停放时误按。“总是”把屏幕作为额外的按下方式。“关”只作触摸。"
           }
         }
       }

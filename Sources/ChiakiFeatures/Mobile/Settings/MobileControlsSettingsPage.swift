@@ -190,11 +190,21 @@ private struct MobileControlsForm: View {
                     }
                 }
                 MobileToggleRow(.mobileControlsOnScreenTouchpad, isOn: edited(\.onScreenTouchpad))
-                MobileToggleRow(
+                MobilePickerRow(
                     .mobileControlsTouchpadTapClicks,
                     detail: .mobileControlsTouchpadTapClicksDetail,
-                    isOn: edited(\.touchpadTapClicks)
-                )
+                    selection: $store.draft.touchpadTapClicks,
+                    choices: TouchpadTapClicks.allCases
+                ) { choice in
+                    switch choice {
+                    case .automatic:
+                        .commonAutomatic
+                    case .always:
+                        .mobileControlsTouchControlsAlways
+                    case .off:
+                        .commonOff
+                    }
+                }
                 .disabled(!store.draft.onScreenTouchpad)
                 MobileToggleRow(
                     .mobileControlsMotionControls,

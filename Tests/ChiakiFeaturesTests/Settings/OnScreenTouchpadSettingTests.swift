@@ -43,20 +43,37 @@ import Testing
     #expect(touchpad.pad.isShown)
 }
 
-@Test func tapsClickByDefaultIncludingSavedSettingsWithoutTheChoice() throws {
-    #expect(ControlsConfiguration().touchpadTapClicks)
+@Test func tapsClickAutomaticallyByDefaultIncludingSavedSettingsWithoutTheChoice() throws {
+    #expect(ControlsConfiguration().touchpadTapClicks == .automatic)
     var saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ControlsConfiguration()))
         as? [String: Any] ?? [:]
     saved.removeValue(forKey: "touchpadTapClicks")
+    saved.removeValue(forKey: "touchpadTapClicksMode")
     let legacy = try JSONDecoder().decode(
         ControlsConfiguration.self,
         from: JSONSerialization.data(withJSONObject: saved)
     )
-    #expect(legacy.touchpadTapClicks)
-    var chosen = ControlsConfiguration()
-    chosen.touchpadTapClicks = false
-    let decoded = try JSONDecoder().decode(ControlsConfiguration.self, from: JSONEncoder().encode(chosen))
-    #expect(!decoded.touchpadTapClicks)
+    #expect(legacy.touchpadTapClicks == .automatic)
+}
+
+@Test func tapToClickKeepsEachChoiceAndTheOnOrOffOlderVersionsRead() throws {
+    for choice in TouchpadTapClicks.allCases {
+        var chosen = ControlsConfiguration()
+        chosen.touchpadTapClicks = choice
+        let data = try JSONEncoder().encode(chosen)
+        #expect(try JSONDecoder().decode(ControlsConfiguration.self, from: data).touchpadTapClicks == choice)
+        let saved = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        #expect(saved["touchpadTapClicks"] as? Bool == (choice != .off))
+    }
+    var older = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ControlsConfiguration()))
+        as? [String: Any] ?? [:]
+    older.removeValue(forKey: "touchpadTapClicksMode")
+    older["touchpadTapClicks"] = false
+    let decoded = try JSONDecoder().decode(
+        ControlsConfiguration.self,
+        from: JSONSerialization.data(withJSONObject: older)
+    )
+    #expect(decoded.touchpadTapClicks == .off)
 }
 
 @MainActor @Test func aTouchpadWithoutClicksOnlyTouchesOnATap() {

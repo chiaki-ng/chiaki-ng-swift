@@ -59,9 +59,9 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
     /// Whether the on-screen touchpad can be shown during a stream.
     public var onScreenTouchpad = Self.onScreenTouchpadDefault
 
-    /// Whether a tap on the on-screen touchpad clicks it. When off, the screen only touches, and a controller
-    /// button mapped to the touchpad presses it.
-    public var touchpadTapClicks = true
+    /// When a tap on the on-screen touchpad clicks it. Saved under its own key, beside the on-or-off choice
+    /// older versions read.
+    public var touchpadTapClicks = TouchpadTapClicks.automatic
 
     /// Whether touches only reach the console while the touchpad is clicked, whatever makes them, for games that
     /// take any touch as a click. A click still carries where on the touchpad it was.
@@ -96,6 +96,7 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
         case version, keyboardMode, keyboardEnabled, mouseEnabled, selectedControllerKey, seatControllerKeys,
              selectedPresetID
         case presets, controllers, remembered, playerPresets, onScreenTouchpad, touchpadTapClicks,
+             touchpadTapClicksMode,
              touchpadClickOnly, touchpadClickOnlyOffered, touchpadShortcut,
              streamMenuShortcut, backgroundInput,
              deviceMotion, virtualGamepad, lightbar
@@ -121,7 +122,14 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
             ?? Array(repeating: nil, count: Self.playerCount)
         onScreenTouchpad = try values.decodeIfPresent(Bool.self, forKey: .onScreenTouchpad)
             ?? Self.onScreenTouchpadDefault
-        touchpadTapClicks = try values.decodeIfPresent(Bool.self, forKey: .touchpadTapClicks) ?? true
+        if let mode = try? values.decodeIfPresent(TouchpadTapClicks.self, forKey: .touchpadTapClicksMode) {
+            touchpadTapClicks = mode
+        } else {
+            let clicks = try values.decodeIfPresent(Bool.self, forKey: .touchpadTapClicks) ?? true
+            touchpadTapClicks = clicks
+                ? .automatic
+                : .off
+        }
         touchpadClickOnly = try values.decodeIfPresent(Bool.self, forKey: .touchpadClickOnly) ?? false
         touchpadClickOnlyOffered = try values
             .decodeIfPresent(Bool.self, forKey: .touchpadClickOnlyOffered) ?? false
@@ -161,7 +169,8 @@ public struct ControlsConfiguration: Codable, Equatable, Sendable {
         try values.encode(remembered, forKey: .remembered)
         try values.encode(playerPresets, forKey: .playerPresets)
         try values.encode(onScreenTouchpad, forKey: .onScreenTouchpad)
-        try values.encode(touchpadTapClicks, forKey: .touchpadTapClicks)
+        try values.encode(touchpadTapClicks, forKey: .touchpadTapClicksMode)
+        try values.encode(touchpadTapClicks != .off, forKey: .touchpadTapClicks)
         try values.encode(touchpadClickOnly, forKey: .touchpadClickOnly)
         try values.encode(touchpadClickOnlyOffered, forKey: .touchpadClickOnlyOffered)
         try values.encode(touchpadShortcut, forKey: .touchpadShortcut)

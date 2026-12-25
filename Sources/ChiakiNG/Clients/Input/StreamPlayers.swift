@@ -357,12 +357,18 @@ final class StreamPlayers {
             seats.assignLane(pad: pad, configuration: configuration, surface: overlay.surface)
             return
         }
-        environment.pipeline.assign(pad: 0, playerOne.lane(
+        let lane = playerOne.lane(
             configuration: configuration,
             microphone: microphone,
             surface: overlay.surface,
             deviceMotion: motion.deviceMotionAvailable && phoneMotionDrivesGyro
-        ), live: phase == .active)
+        )
+        var controllerClicks = false
+        if let device = playerOne.device, device.id != ControllerDevice.keyboardID {
+            controllerClicks = device.touchpad || lane.touchButton != nil
+        }
+        overlay.controllerClicksTouchpad(controllerClicks)
+        environment.pipeline.assign(pad: 0, lane, live: phase == .active)
     }
 
     private func perform(_ action: GameInputLane.Action) {

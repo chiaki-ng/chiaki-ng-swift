@@ -27,6 +27,11 @@ final class KeyboardTouchOverlay {
     /// Whether touchpads only reach the console while clicked, which the keyboard's own couch seat applies
     /// itself, since its state does not go through the pipeline.
     private var touchpadClickOnly = false
+    /// The controls configuration, for whether screen taps click.
+    private var configuration: ControlsConfiguration
+    /// Whether player one's controller can click the touchpad, with a touchpad of its own or a button mapped to
+    /// it, which stops screen taps clicking.
+    private var controllerClicks = false
 
     /// Creates the keyboard and touchpads of a stream.
     ///
@@ -43,6 +48,7 @@ final class KeyboardTouchOverlay {
     ) {
         self.environment = environment
         self.seats = seats
+        self.configuration = configuration
         keyboard = StreamKeyboardInput(
             environment: environment,
             surface: options.touchpadSurface,
@@ -54,7 +60,7 @@ final class KeyboardTouchOverlay {
             surface: options.touchpadSurface,
             onScreen: configuration.onScreenTouchpad
         )
-        touchpad.allowClicks(configuration.touchpadTapClicks)
+        touchpad.allowClicks(configuration.touchpadTapClicks.clicks(controllerClicks: false))
         touchpadClickOnly = configuration.touchpadClickOnly
         environment.pipeline.setTouchpadClickOnly(configuration.touchpadClickOnly)
     }
@@ -128,7 +134,8 @@ final class KeyboardTouchOverlay {
             keyboard.releaseTypedKeys()
         }
         touchpad.enable(configuration.onScreenTouchpad)
-        touchpad.allowClicks(configuration.touchpadTapClicks)
+        self.configuration = configuration
+        touchpad.allowClicks(configuration.touchpadTapClicks.clicks(controllerClicks: controllerClicks))
         if touchpadClickOnly != configuration.touchpadClickOnly {
             touchpadClickOnly = configuration.touchpadClickOnly
             if seats.keyboardPad != 0 {
@@ -137,6 +144,17 @@ final class KeyboardTouchOverlay {
         }
         environment.pipeline.setTouchpadClickOnly(configuration.touchpadClickOnly)
         environment.sendVirtualGamepad(.preferred(configuration.virtualGamepad))
+    }
+
+    /// Takes whether player one's controller can click the touchpad, which stops screen taps clicking.
+    ///
+    /// - Parameter clicks: Whether the controller has a touchpad of its own or a button mapped to it.
+    func controllerClicksTouchpad(_ clicks: Bool) {
+        guard clicks != controllerClicks else {
+            return
+        }
+        controllerClicks = clicks
+        touchpad.allowClicks(configuration.touchpadTapClicks.clicks(controllerClicks: clicks))
     }
 
     /// Releases every key typed on the console and every touch, when the stream gains or loses input.
