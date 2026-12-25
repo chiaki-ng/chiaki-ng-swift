@@ -88,7 +88,10 @@ struct SettingsPage: View {
             if store.psnReach == .signedIn {
                 #if DEBUG
                     if CloudBuild.included {
-                        CloudLaunchSettingsView(store: store.scope(state: \.cloudLaunch, action: \.cloudLaunch))
+                        CloudLaunchSettingsView(store: store.scope(
+                            state: \.cloudLaunch,
+                            action: \.cloudLaunch
+                        ))
                     }
                 #endif
                 InternetConnectionSettingsView(

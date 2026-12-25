@@ -48,7 +48,10 @@ struct MobileEntitlementsSettingsPage: View {
                     ? [nil]
                     : store.accounts.map { UUID?.some($0.id) },
                 verbatimLabel: { id in
-                    store.accounts.first { $0.id == id }.map { StreamerMode.identifier($0.name, enabled: streamerMode) }
+                    store.accounts.first { $0.id == id }.map { StreamerMode.identifier(
+                        $0.name,
+                        enabled: streamerMode
+                    ) }
                         ?? String(localized: .mobileEntitlementsNoAccounts)
                 }
             )

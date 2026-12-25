@@ -43,7 +43,10 @@ struct LibraryAccountSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             if let selected {
                 HStack(spacing: 12) {
-                    AccountAvatar(data: selected.avatarData, name: StreamerMode.identifier(selected.name, enabled: streamerMode))
+                    AccountAvatar(
+                        data: selected.avatarData,
+                        name: StreamerMode.identifier(selected.name, enabled: streamerMode)
+                    )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(StreamerMode.identifier(selected.name, enabled: streamerMode))
                             .font(.headline).lineLimit(1)
@@ -61,7 +64,10 @@ struct LibraryAccountSheet: View {
                             focus: .account(account.id),
                             chosen: account.id == selected?.id
                         ) {
-                            AccountAvatar(data: account.avatarData, name: StreamerMode.identifier(account.name, enabled: streamerMode))
+                            AccountAvatar(
+                                data: account.avatarData,
+                                name: StreamerMode.identifier(account.name, enabled: streamerMode)
+                            )
                         } action: {
                             store.send(.chose(.account(account.id)))
                         }

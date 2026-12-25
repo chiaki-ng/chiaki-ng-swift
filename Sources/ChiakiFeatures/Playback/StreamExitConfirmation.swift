@@ -141,14 +141,14 @@ struct StreamExitConfirmationOverlay: View {
         .background(Color.white.opacity(focused
                 ? 0.12
                 : 0.05), in: .rect(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(focused
-                    ? Palette.accent
-                    : Color.white.opacity(0.1), lineWidth: focused
-                        ? 2.5
-                        : 1)
-        }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(focused
+                        ? Palette.accent
+                        : Color.white.opacity(0.1), lineWidth: focused
+                            ? 2.5
+                            : 1)
+            }
     }
 
     private func perform(_ choice: Choice) {

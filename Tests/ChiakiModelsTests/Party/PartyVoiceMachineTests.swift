@@ -140,7 +140,14 @@ private let live = PartyVoiceStatus(stage: .live, members: [
 }
 
 @Test func voiceMutesAnotherMemberOnlyWhileLiveAndAQuickSecondPressFlipsBack() {
-    let host = PartyVoiceMember(id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false)
+    let host = PartyVoiceMember(
+        id: "42",
+        onlineID: "host",
+        isYou: false,
+        heard: true,
+        talking: false,
+        muted: false
+    )
     let withHost = PartyVoiceStatus(stage: .live, members: live.members + [host])
     var machine = PartyVoiceMachine(phase: .live(first, party: .existing("p-1"), withHost))
     #expect(machine.handle(.toggleMemberMute("42")) == [.setMemberMuted(first, member: "42", true)])
@@ -180,7 +187,14 @@ private let live = PartyVoiceStatus(stage: .live, members: [
     )
     #expect(member.mutedByYou)
     #expect(member.mutedYou)
-    let plain = PartyVoiceMember(id: "42", onlineID: "host", isYou: false, heard: true, talking: false, muted: false)
+    let plain = PartyVoiceMember(
+        id: "42",
+        onlineID: "host",
+        isYou: false,
+        heard: true,
+        talking: false,
+        muted: false
+    )
     #expect(!plain.mutedByYou)
     #expect(!plain.mutedYou)
 }

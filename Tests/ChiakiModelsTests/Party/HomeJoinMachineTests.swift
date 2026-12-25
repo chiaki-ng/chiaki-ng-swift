@@ -27,7 +27,8 @@ private let attic = HardwareID(hex: "ba9876543210")!
 
 @Test func aHomeJoinIsDroppedWhenItsStreamStopsGoesElsewhereOrIsRefusedBeforeItPlays() {
     let game = HomeJoinMachine.Target.game("g-1", on: den)
-    for ending in [HomeJoinMachine.Stream.idle, .closing, .playing(attic), .playing(nil), .connecting(attic)] {
+    for ending in [HomeJoinMachine.Stream.idle, .closing, .playing(attic), .playing(nil),
+                   .connecting(attic)] {
         var machine = HomeJoinMachine()
         _ = machine.handle(.join(game, operation: first))
         _ = machine.handle(.streamChanged(.connecting(den)))
@@ -62,7 +63,10 @@ private let attic = HardwareID(hex: "ba9876543210")!
     let other = HomeJoinMachine.Target.party("p-1", on: attic)
     var machine = HomeJoinMachine(stream: .playing(den))
     _ = machine.handle(.join(party, operation: first))
-    #expect(machine.handle(.join(other, operation: second)) == [.cancel, .startStream(second, console: attic)])
+    #expect(machine.handle(.join(other, operation: second)) == [
+        .cancel,
+        .startStream(second, console: attic)
+    ])
     #expect(machine.handle(.finished(first, nil)).isEmpty)
     #expect(machine.phase == .awaitingStream(other, operation: second))
     #expect(machine.handle(.reset).isEmpty)

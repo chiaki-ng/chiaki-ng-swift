@@ -23,27 +23,29 @@ extension PartyVoiceClient {
                 await PartyVoiceAudio.requestPermission()
             },
             start: { visit, profile, partyID in
-                run(visit, profile: profile, accounts: accounts, visits: visits) { account, settings, handle, audio in
-                    bridge.visit(
-                        account: account,
-                        partyID: partyID,
-                        bridgeOnly: settings.hidesIPAddress,
-                        handle: handle
-                    ) { samples in
-                        audio.play(samples)
+                run(visit, profile: profile, accounts: accounts,
+                    visits: visits) { account, settings, handle, audio in
+                        bridge.visit(
+                            account: account,
+                            partyID: partyID,
+                            bridgeOnly: settings.hidesIPAddress,
+                            handle: handle
+                        ) { samples in
+                            audio.play(samples)
+                        }
                     }
-                }
             },
             startParty: { visit, profile in
-                run(visit, profile: profile, accounts: accounts, visits: visits) { account, settings, handle, audio in
-                    bridge.startParty(
-                        account: account,
-                        bridgeOnly: settings.hidesIPAddress,
-                        handle: handle
-                    ) { samples in
-                        audio.play(samples)
+                run(visit, profile: profile, accounts: accounts,
+                    visits: visits) { account, settings, handle, audio in
+                        bridge.startParty(
+                            account: account,
+                            bridgeOnly: settings.hidesIPAddress,
+                            handle: handle
+                        ) { samples in
+                            audio.play(samples)
+                        }
                     }
-                }
             },
             leave: { visit in
                 if let handle = visits.leave(visit) {

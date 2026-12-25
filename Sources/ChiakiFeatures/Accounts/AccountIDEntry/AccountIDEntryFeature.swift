@@ -17,7 +17,7 @@ public struct AccountIDEntryFeature {
         /// The optional display name.
         public var name = ""
 
-        /// The typed Base64 account id.
+        /// The typed account id: the Base64 id or the account's number.
         public var accountID = ""
 
         /// Opens the screen with empty fields.

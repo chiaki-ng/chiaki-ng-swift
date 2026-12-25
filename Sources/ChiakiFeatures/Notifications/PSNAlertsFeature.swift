@@ -617,7 +617,9 @@ public enum AlertsPanel: Equatable, Sendable {
             case .chooseVoiceChannel(let channel):
                 let shown = state.voice.voiceChannel
                 return .merge(
-                    note("Alerts: voice chat switch pressed on \(shown.name) chat, asking for \(channel.name) chat"),
+                    note(
+                        "Alerts: voice chat switch pressed on \(shown.name) chat, asking for \(channel.name) chat"
+                    ),
                     voice(.choose(channel), state: &state)
                 )
             case .dismissVoice:
@@ -1126,8 +1128,8 @@ public enum AlertsPanel: Equatable, Sendable {
             let name = consoles.first { $0.hardwareID == target.console }?.name
                 ?? String(localized: .notificationsPanelYourConsole)
             return CloudSystemNotice(kind: .consoleJoined, title: String(localized: game
-                ? .notificationsHomeJoinNoticeJoinedGame(console: name)
-                : .notificationsHomeJoinNoticeJoinedParty(console: name)))
+                    ? .notificationsHomeJoinNoticeJoinedGame(console: name)
+                    : .notificationsHomeJoinNoticeJoinedParty(console: name)))
         }
         let line = PSNAlertsPanel.joinNote(
             .failed(target, failure),
@@ -1135,7 +1137,10 @@ public enum AlertsPanel: Equatable, Sendable {
             game: game,
             consoles: consoles
         )
-        return CloudSystemNotice(kind: .invitationJoinFailed, detail: line.map { String(localized: $0) } ?? "")
+        return CloudSystemNotice(
+            kind: .invitationJoinFailed,
+            detail: line.map { String(localized: $0) } ?? ""
+        )
     }
 
     /// The entry a listed invitation becomes: a game invitation, or a party keyed as its pushes are.

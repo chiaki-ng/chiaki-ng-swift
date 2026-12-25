@@ -145,10 +145,14 @@ extension ConsolesClient {
             return .saveFailed
         }
         @Dependency(\.logger) var logger
-        await logger.log(.diagnostic(.app, .info, "Console \(LogFormat.idPrefix(draft.id)) Takion version set to "
-            + (draft.takionVersion == ConsoleTakionVersions.automatic
-                ? "automatic"
-                : String(draft.takionVersion))))
+        await logger.log(.diagnostic(
+            .app,
+            .info,
+            "Console \(LogFormat.idPrefix(draft.id)) Takion version set to "
+                + (draft.takionVersion == ConsoleTakionVersions.automatic
+                    ? "automatic"
+                    : String(draft.takionVersion))
+        ))
         return nil
     }
 

@@ -676,7 +676,11 @@ extension MicrophoneCapture {
                         streamSession = nil
                         return
                     }
-                    let stream = (category: session.category, mode: session.mode, options: session.categoryOptions)
+                    let stream = (
+                        category: session.category,
+                        mode: session.mode,
+                        options: session.categoryOptions
+                    )
                     let shared = stream.options.intersection([.mixWithOthers, .duckOthers])
                     try session.setCategory(.playAndRecord, mode: .default,
                                             options: shared.union([.defaultToSpeaker, .allowBluetoothA2DP]))
@@ -697,8 +701,11 @@ extension MicrophoneCapture {
                     try session.setCategory(stream.category, mode: stream.mode, options: stream.options)
                 }
             } catch {
-                report(.warning, "Microphone: the audio session could not \(allowed ? "record" : "stop recording"): "
-                    + "\(error)")
+                report(
+                    .warning,
+                    "Microphone: the audio session could not \(allowed ? "record" : "stop recording"): "
+                        + "\(error)"
+                )
             }
         #endif
     }

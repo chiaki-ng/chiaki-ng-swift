@@ -40,9 +40,15 @@ private func scalerInput(_ config: ScalerColourConfig, device: MTLDevice) throws
     )))
     let black = [UInt8](repeating: 16, count: width * height)
     let neutral = [UInt8](repeating: 128, count: width * height / 2)
-    luma.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: black, bytesPerRow: width)
+    luma.replace(
+        region: MTLRegionMake2D(0, 0, width, height),
+        mipmapLevel: 0,
+        withBytes: black,
+        bytesPerRow: width
+    )
     chroma.replace(
-        region: MTLRegionMake2D(0, 0, width / 2, height / 2), mipmapLevel: 0, withBytes: neutral, bytesPerRow: width
+        region: MTLRegionMake2D(0, 0, width / 2, height / 2), mipmapLevel: 0, withBytes: neutral,
+        bytesPerRow: width
     )
     let descriptor = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false

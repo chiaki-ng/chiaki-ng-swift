@@ -213,7 +213,8 @@ struct MobileConsolesView: View {
     @ViewBuilder private func recent(for console: RegistrationFlow.ConsoleTarget) -> some View {
         if isSample(console) {
             sampleRow(console, heading: .mobileConsolesRecentlyPlayed)
-        } else if let id = console.id, let titles = store.recentlyPlayed.rail(for: id)?.titles, !titles.isEmpty {
+        } else if let id = console.id, let titles = store.recentlyPlayed.rail(for: id)?.titles,
+                  !titles.isEmpty {
             MobileRecentRow(
                 titles: titles,
                 disabled: store.consolesBusy || store.recentlyPlayed.launch != .idle

@@ -157,7 +157,11 @@ import MenuFocus
             }) else {
                 return nil
             }
-            let presence = ConsolePresence.of(console, in: discovery.snapshot, searched: discovery.hasSearched)
+            let presence = ConsolePresence.of(
+                console,
+                in: discovery.snapshot,
+                searched: discovery.hasSearched
+            )
             return (
                 console,
                 presence == .notNearby

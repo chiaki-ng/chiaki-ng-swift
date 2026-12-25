@@ -146,7 +146,8 @@ public enum SettingsRoute: CaseIterable, Equatable, Hashable, Sendable {
             KakusanBuild.included
         case .accessibility, .entitlements:
             CloudBuild.included
-        case .picture, .sound, .controls, .interface, .network, .developer, .caches, .requests, .tokens, .about:
+        case .picture, .sound, .controls, .interface, .network, .developer, .caches, .requests, .tokens,
+             .about:
             true
         }
     }

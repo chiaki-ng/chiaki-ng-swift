@@ -377,7 +377,8 @@ private func waitingOperation(_ state: PSNAlertsFeature.State) -> UUID? {
         game: false,
         consoles: [PSNAlertsFeature.PartyConsole(hardwareID: den, name: "Den")]
     ).map { String(localized: $0) }?.hasPrefix("Den joined the party") == true)
-    #expect(PSNAlertsPanel.joinNote(store.state.homeJoin.phase, session: "p-2", game: false, consoles: []) == nil)
+    #expect(PSNAlertsPanel
+        .joinNote(store.state.homeJoin.phase, session: "p-2", game: false, consoles: []) == nil)
     await store.send(.watch(nil))
     #expect(store.state.homeJoin.phase == .idle)
     #expect(store.state.homeJoin.stream == .playing(den))

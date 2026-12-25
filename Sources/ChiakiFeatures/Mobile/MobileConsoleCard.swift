@@ -192,28 +192,28 @@ struct MobileConsoleCard: View {
             : (large
                 ? 96
                 : 64))
-        .background {
-            // Only the background is rounded, so the focus outlines of the card's buttons are not cut off
-            if let art {
-                MobileConsoleKeyArt(art: art)
-                    .clipShape(.rect(cornerRadius: 24))
-            } else {
-                RoundedRectangle(cornerRadius: 24).fill(.fill.quaternary)
+            .background {
+                // Only the background is rounded, so the focus outlines of the card's buttons are not cut off
+                if let art {
+                    MobileConsoleKeyArt(art: art)
+                        .clipShape(.rect(cornerRadius: 24))
+                } else {
+                    RoundedRectangle(cornerRadius: 24).fill(.fill.quaternary)
+                }
             }
-        }
-        .environment(\.colorScheme, art == nil
-            ? colorScheme
-            : .dark)
-        // The art takes no touches, so the card's own shape lets a press anywhere on it open the menu
-        .contentShape(.rect(cornerRadius: 24))
-        .contextMenu {
-            Button(action: start) {
-                Label(status.actionTitle, systemImage: status.actionSymbol)
+            .environment(\.colorScheme, art == nil
+                ? colorScheme
+                : .dark)
+            // The art takes no touches, so the card's own shape lets a press anywhere on it open the menu
+            .contentShape(.rect(cornerRadius: 24))
+            .contextMenu {
+                Button(action: start) {
+                    Label(status.actionTitle, systemImage: status.actionSymbol)
+                }
+                Button(action: open) {
+                    Label(.mobileConsoleOpen, systemImage: "info.circle")
+                }
             }
-            Button(action: open) {
-                Label(.mobileConsoleOpen, systemImage: "info.circle")
-            }
-        }
     }
 
     @ViewBuilder private var actionButton: some View {
@@ -292,11 +292,11 @@ struct MobileConsoleKeyArt: View {
                 LinearGradient(
                     stops: [
                         .init(color: .black.opacity(showsLogo
-                            ? 0.1
-                            : 0.65), location: 0),
+                                ? 0.1
+                                : 0.65), location: 0),
                         .init(color: .black.opacity(showsLogo
-                            ? 0.55
-                            : 0.7), location: 0.45),
+                                ? 0.55
+                                : 0.7), location: 0.45),
                         .init(color: .black.opacity(0.85), location: 1)
                     ],
                     startPoint: .top,

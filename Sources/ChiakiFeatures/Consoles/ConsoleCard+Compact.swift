@@ -106,22 +106,22 @@ extension ConsoleCard {
             .environment(\.colorScheme, art == nil
                 ? colorScheme
                 : .dark)
-            .glassEffect(AppGlass.panel, in: .rect(cornerRadius: Self.compactCorner))
-            .overlay {
-                RoundedRectangle(cornerRadius: Self.compactCorner)
-                    .strokeBorder(compactRim, lineWidth: CompactRim.width)
-                    .allowsHitTesting(false)
-            }
-            .disabled(busy)
-            .task(id: console.address) {
-                await resolveAddressLocality()
-            }
-            .contextMenu {
-                contextMenuItems
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(name)
-            .accessibilityIdentifier("console-card")
+                .glassEffect(AppGlass.panel, in: .rect(cornerRadius: Self.compactCorner))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Self.compactCorner)
+                        .strokeBorder(compactRim, lineWidth: CompactRim.width)
+                        .allowsHitTesting(false)
+                }
+                .disabled(busy)
+                .task(id: console.address) {
+                    await resolveAddressLocality()
+                }
+                .contextMenu {
+                    contextMenuItems
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(name)
+                .accessibilityIdentifier("console-card")
     }
 
     /// The generation caption of a compact card.

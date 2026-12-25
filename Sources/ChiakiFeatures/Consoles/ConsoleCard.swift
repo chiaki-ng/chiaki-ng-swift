@@ -514,8 +514,8 @@ extension ConsoleCard {
                 .foregroundStyle(compactStatusTitle == nil
                     ? Color.secondary
                     : compactStatusTextColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
         }
     }
 
@@ -688,7 +688,10 @@ extension ConsoleCard {
     /// - Returns: The art and its pill.
     func layeredContinueButton(_ title: RecentTitle, _ art: GameArtLayers) -> some View {
         ConsoleContinueArt(
-            art: art, title: title.name, wide: continueForm == .wide, focused: focus == .action(item, .resume),
+            art: art, title: title.name, wide: continueForm == .wide, focused: focus == .action(
+                item,
+                .resume
+            ),
             resume: resume
         ) {
             FocusButton(action: resume) {

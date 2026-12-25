@@ -88,8 +88,12 @@ import Foundation
                 ? .localPS5
                 : .localPS4] = consoleTakion.version
             @Dependency(\.logger) var logger
-            await logger.log(.diagnostic(.app, .info, "Streaming with Takion version \(consoleTakion.version), "
-                + "chosen for this console"))
+            await logger.log(.diagnostic(
+                .app,
+                .info,
+                "Streaming with Takion version \(consoleTakion.version), "
+                    + "chosen for this console"
+            ))
         }
         player.setTakionVersionsLocalPS4(
             developer.takionLocalPS4, localPS5: developer.takionLocalPS5, psNow: developer.takionPSNow,

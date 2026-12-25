@@ -805,71 +805,71 @@ struct PSNAlertsPanel: View {
         let phase = store.voice.phase
         if voiceIsOwn, phase.visit != nil {
             VStack(alignment: .leading, spacing: 6) {
-                    Text(phase.lastParty?.isOwn == true
-                        ? .notificationsVoiceYourParty
-                        : .notificationsVoiceTitle)
-                        .font(.callout.weight(.semibold))
-                    voiceDetails(phase, scrollID: nil)
+                Text(phase.lastParty?.isOwn == true
+                    ? .notificationsVoiceYourParty
+                    : .notificationsVoiceTitle)
+                    .font(.callout.weight(.semibold))
+                voiceDetails(phase, scrollID: nil)
+            }
+        } else if store.voiceAvailable, phase.visit == nil {
+            VStack(alignment: .leading, spacing: 6) {
+                if case .ended(let problem?, _) = phase, voiceIsOwn {
+                    Text(Self.problemNote(problem))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            } else if store.voiceAvailable, phase.visit == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    if case .ended(let problem?, _) = phase, voiceIsOwn {
-                        Text(Self.problemNote(problem))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    stopButton(.startParty) {
+                        voiceHandoff = .voiceMute
+                        store.send(.startParty)
+                    } label: {
+                        Label(.notificationsVoiceStartParty, systemImage: "person.2.wave.2.fill")
+                            .font(.callout.weight(.medium))
+                            .lineLimit(1)
                     }
-                    HStack(spacing: 8) {
-                        stopButton(.startParty) {
+                    .focusBorderShape(.capsule)
+                    .accessibilityHint(.notificationsVoiceStartPartyHint)
+                    if store.voice.startedParty != nil {
+                        stopButton(.rejoinParty) {
                             voiceHandoff = .voiceMute
-                            store.send(.startParty)
+                            store.send(.rejoinParty)
                         } label: {
-                            Label(.notificationsVoiceStartParty, systemImage: "person.2.wave.2.fill")
+                            Label(.notificationsVoiceRejoinParty, systemImage: "arrow.uturn.backward")
                                 .font(.callout.weight(.medium))
                                 .lineLimit(1)
                         }
                         .focusBorderShape(.capsule)
-                        .accessibilityHint(.notificationsVoiceStartPartyHint)
-                        if store.voice.startedParty != nil {
-                            stopButton(.rejoinParty) {
-                                voiceHandoff = .voiceMute
-                                store.send(.rejoinParty)
-                            } label: {
-                                Label(.notificationsVoiceRejoinParty, systemImage: "arrow.uturn.backward")
-                                    .font(.callout.weight(.medium))
-                                    .lineLimit(1)
-                            }
-                            .focusBorderShape(.capsule)
-                        }
                     }
                 }
             }
         }
+    }
 
-        /// A running voice chat: the line about where it is, its members, and its control row.
-        ///
-        /// - Parameters:
-        ///   - phase: Where the voice chat is.
-        ///   - scrollID: The scroll id of the control row, when it sits in the scrolling list.
-        /// - Returns: The voice chat's views.
-        @ViewBuilder private func voiceDetails(_ phase: PartyVoiceMachine.Phase, scrollID: String?) -> some View {
-            Text(Self.voiceNote(phase))
+    /// A running voice chat: the line about where it is, its members, and its control row.
+    ///
+    /// - Parameters:
+    ///   - phase: Where the voice chat is.
+    ///   - scrollID: The scroll id of the control row, when it sits in the scrolling list.
+    /// - Returns: The voice chat's views.
+    @ViewBuilder private func voiceDetails(_ phase: PartyVoiceMachine.Phase, scrollID: String?) -> some View {
+        Text(Self.voiceNote(phase))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if phase.status != nil {
+            Text(Self.channelNote(store.voice.voiceChannel))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if phase.status != nil {
-                Text(Self.channelNote(store.voice.voiceChannel))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let status = phase.status {
+            ForEach(status.members) { member in
+                voiceMember(member, mutable: PSNAlertsFeature.isLive(phase))
+                    .id(scrollID.map { _ in
+                        Self.memberRowID(member.id)
+                    })
             }
-            if let status = phase.status {
-                ForEach(status.members) { member in
-                    voiceMember(member, mutable: PSNAlertsFeature.isLive(phase))
-                        .id(scrollID.map { _ in
-                            Self.memberRowID(member.id)
-                        })
-                }
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     stopButton(.voiceMute) {
                         store.send(.toggleVoiceMute)

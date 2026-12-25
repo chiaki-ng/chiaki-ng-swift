@@ -60,7 +60,8 @@ private let localProfile = RegistrationFlow.Profile(
     }
 }
 
-@MainActor @Test(.enabled(if: !CloudBuild.included)) func gateDropsCloudEntryActionsWithoutTheCloudBuild() async {
+@MainActor @Test(.enabled(if: !CloudBuild
+        .included)) func gateDropsCloudEntryActionsWithoutTheCloudBuild() async {
     let store = TestStore(initialState: ProfileFeatureProbe.State(profile: psnProfile)) {
         ProfileFeatureProbe().requires(.cloud, of: \.profile, entering: \.enter, otherwise: .stop)
     }

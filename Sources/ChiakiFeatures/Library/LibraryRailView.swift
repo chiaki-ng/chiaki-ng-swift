@@ -274,9 +274,12 @@ struct LibraryRailView<AccountSheet: View, AlertsPanel: View>: View {
             AppIcon.quit.image.font(.system(size: 16, weight: .medium))
         case .profile:
             if let account {
-                AccountAvatar(data: account.avatarData, name: StreamerMode.identifier(account.name, enabled: streamerMode))
-                    .scaleEffect(0.7)
-                    .frame(width: 28, height: 28)
+                AccountAvatar(
+                    data: account.avatarData,
+                    name: StreamerMode.identifier(account.name, enabled: streamerMode)
+                )
+                .scaleEffect(0.7)
+                .frame(width: 28, height: 28)
             } else {
                 Image(systemName: "person.crop.circle").font(.system(size: 18, weight: .medium))
             }
@@ -318,7 +321,9 @@ struct LibraryRailView<AccountSheet: View, AlertsPanel: View>: View {
             .libraryRailQuit
         case .profile:
             // Streamer mode hides the account's name here as it does everywhere else
-            account.map { .verbatim(StreamerMode.identifier($0.name, enabled: streamerMode)) } ?? .libraryRailAccounts
+            account
+                .map { .verbatim(StreamerMode.identifier($0.name, enabled: streamerMode)) } ??
+                .libraryRailAccounts
         default:
             ""
         }

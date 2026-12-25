@@ -54,8 +54,8 @@
                 sharpness = total <= 0
                     ? 0
                     : fromHaptics
-                    ? Self.hapticSharpness
-                    : Float(0.2 + 0.6 * light / total)
+                        ? Self.hapticSharpness
+                        : Float(0.2 + 0.6 * light / total)
             }
 
             /// Whether the level produces no vibration.
