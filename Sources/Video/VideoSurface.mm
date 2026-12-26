@@ -202,6 +202,9 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   CADisplayLink *_refreshRateHint;
 #endif
   std::atomic<NSInteger> _presentationFrameRate;
+  std::atomic<NSInteger> _ticksPerFrame;
+  // When the last frame taken while paced is to reach the screen, guarded by _lock
+  CFTimeInterval _lastFrameTarget;
   std::atomic<NSInteger> _presentationMode;
   // Guarded by _lock: a display link is attached to the layer, so nextDrawable must not be called.
   BOOL _linkAttached;
@@ -426,6 +429,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   self.layer = _metal;
 #endif
   _presentationFrameRate.store(60, std::memory_order_relaxed);
+  _ticksPerFrame.store(1, std::memory_order_relaxed);
   [self updateRefreshRateHint];
   return self;
 }
@@ -463,8 +467,15 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 #endif
 }
 
+/// The display link's rate: the presentation rate times the ticks each frame is shown for.
+- (NSInteger)tickRate {
+  return std::clamp<NSInteger>(_presentationFrameRate.load(std::memory_order_relaxed) *
+                                   _ticksPerFrame.load(std::memory_order_relaxed),
+                               30, 240);
+}
+
 - (CNDisplayLinkThread *)startDisplayLink {
-  const NSInteger rate = _presentationFrameRate.load(std::memory_order_relaxed);
+  const NSInteger rate = [self tickRate];
   CAMetalDisplayLink *link = [[CAMetalDisplayLink alloc] initWithMetalLayer:_metal];
   link.delegate = self;
   link.preferredFrameLatency = 1;
@@ -529,15 +540,30 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   // Streams are 30 or 60, and generated frames reach up to 240
   const NSInteger bounded = std::clamp<NSInteger>(frameRate, 30, 240);
   _presentationFrameRate.store(bounded, std::memory_order_relaxed);
+  [self updateTickRate];
+  [self updateRefreshRateHint];
+}
+
+- (NSInteger)ticksPerFrame {
+  return _ticksPerFrame.load(std::memory_order_relaxed);
+}
+
+- (void)setTicksPerFrame:(NSInteger)ticks {
+  _ticksPerFrame.store(std::clamp<NSInteger>(ticks, 1, 8), std::memory_order_relaxed);
+  [self updateTickRate];
+}
+
+/// Sets the running display link to the tick rate.
+- (void)updateTickRate {
+  const NSInteger rate = [self tickRate];
   CNDisplayLinkThread *displayLink = nil;
   {
     const std::lock_guard lock(_lock);
     displayLink = _displayLink;
   }
   [displayLink performWithLink:^(CAMetalDisplayLink *link) {
-    link.preferredFrameRateRange = CAFrameRateRangeMake(bounded, bounded, bounded);
+    link.preferredFrameRateRange = CAFrameRateRangeMake(rate, rate, rate);
   }];
-  [self updateRefreshRateHint];
 }
 
 - (void)setWaitingFrames:(NSInteger)count {
@@ -914,6 +940,17 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   BOOL render = NO;
   {
     const std::lock_guard lock(_lock);
+    // A frame is due once the one before has been shown for a frame's time, judged by when each
+    // tick reaches the screen rather than by counting ticks, which the system can deliver slower
+    // than asked for. Half a tick is allowed for. A frame that comes late is shown at the first
+    // tick it is there for, and the next is due a frame's time after it
+    const double interval = 1.0 / static_cast<double>(std::max<NSInteger>(
+                                      _presentationFrameRate.load(std::memory_order_relaxed), 1));
+    const double ticks =
+        static_cast<double>(std::max<NSInteger>(_ticksPerFrame.load(std::memory_order_relaxed), 1));
+    if (update.targetPresentationTimestamp - _lastFrameTarget < interval * (1.0 - 0.5 / ticks)) {
+      return;
+    }
     idle = !_closed && _pending.empty() && _didPresent;
     if (!_closed && !_pending.empty()) {
       missed = _rendering;
@@ -921,6 +958,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
     }
     if (render) {
       _rendering = YES;
+      _lastFrameTarget = update.targetPresentationTimestamp;
     }
   }
   if (idle) {

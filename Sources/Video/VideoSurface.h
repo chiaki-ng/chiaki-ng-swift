@@ -30,6 +30,10 @@ typedef struct {
 @property(nonatomic) CNVideoUpscaler videoUpscaler;
 @property(nonatomic) NSInteger targetOutputHeight;
 @property(nonatomic) NSInteger presentationFrameRate;
+/// While paced, how many refresh ticks each frame is shown for: the display link ticks this many
+/// times faster than presentationFrameRate, so frames keep their spacing and one that comes late
+/// waits only for the next of the faster ticks. 1 by default.
+@property(nonatomic) NSInteger ticksPerFrame;
 /// How many frames may wait to be shown, from two up to five: two by default, and more while frames
 /// are generated, so those generated before a decoded frame are not dropped as they arrive with it.
 - (void)setWaitingFrames:(NSInteger)count;

@@ -782,7 +782,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
 }
 - (void)setPresentationMode:(CNPresentationMode)mode {
   _presentationMode = mode;
-  [self applyPresentationMode];
+  [self applyFrameGeneration];
 }
 - (CNPresentationMode)presentationMode {
   return _presentationMode;
@@ -811,7 +811,14 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   const BOOL generating = self.generating;
   // The frames generated before a decoded one, the decoded one, and one more
   [_surface setWaitingFrames:generating ? factor + 1 : 2];
-  _surface.presentationFrameRate = self.sourceFrameRate * (generating ? factor : 1);
+  const NSInteger rate = self.sourceFrameRate * (generating ? factor : 1);
+  // Paced at a slower rate than the fastest the screen shows evenly, as when stepped down or in
+  // Smoother at the stream's rate, refresh ticks stay at the fastest, each frame shown for several:
+  // frames then wait for a refresh only as long as at that rate
+  const BOOL paced = generating || _presentationMode == CNPresentationModePaced;
+  const BOOL slower = paced && _frameGenerationRate > rate && _frameGenerationRate % rate == 0;
+  _surface.ticksPerFrame = slower ? _frameGenerationRate / rate : 1;
+  _surface.presentationFrameRate = rate;
   [self applyPresentationMode];
 }
 - (BOOL)frameGenerationEnabled {
