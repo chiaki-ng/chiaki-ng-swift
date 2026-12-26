@@ -1,0 +1,75 @@
+--- a/src/joystick/apple/SDL_mfijoystick.m
++++ b/src/joystick/apple/SDL_mfijoystick.m
+@@ -1833,6 +1833,23 @@
+         }
+ 
+         int button = 0;
++        // Buttons with names this driver doesn't know, such as the back buttons of phone grips, are given the
++        // paddles on a controller it maps none for, on the side their name gives. On controllers whose buttons it
++        // knows only back buttons that name a side, such as the DualSense Edge's, are added. Phone grips reported as
++        // one of those controllers do not count, so a controller counts only under the maker's own name
++        NSString *vendorName = device->controller.vendorName;
++        const bool knownButtons = !device->is_backbone_one &&
++                                  // Xbox controllers give the name "Controller"
++                                  ((device->is_xbox && ([vendorName isEqualToString:@"Controller"] ||
++                                                        [vendorName hasPrefix:@"Xbox"])) ||
++                                   (device->is_ps4 && [vendorName containsString:@"DUALSHOCK"]) ||
++                                   (device->is_ps5 && [vendorName hasPrefix:@"DualSense"]) ||
++                                   device->is_switch_pro || device->is_switch_joycon_pair ||
++                                   device->is_switch_joyconL || device->is_switch_joyconR);
++        int unnamed[32];
++        int unnamed_rank[32];
++        int unnamed_side[32];
++        int unnamed_count = 0;
+         for (id key in device->buttons) {
+             SDL_InputMapping *mapping = NULL;
+ 
+@@ -1918,6 +1935,19 @@
+                 mapping = &out->touchpad;
+             } else if ([(NSString *)key isEqualToString:@"Button Center"]) {
+                 mapping = &out->a;
++            } else if (!device->is_siri_remote && unnamed_count < 32) {
++                const bool left = [(NSString *)key rangeOfString:@"Left" options:NSCaseInsensitiveSearch].location != NSNotFound;
++                const bool right = [(NSString *)key rangeOfString:@"Right" options:NSCaseInsensitiveSearch].location != NSNotFound;
++                const bool back = [(NSString *)key rangeOfString:@"Paddle" options:NSCaseInsensitiveSearch].location != NSNotFound ||
++                                  [(NSString *)key rangeOfString:@"Back" options:NSCaseInsensitiveSearch].location != NSNotFound;
++                const int side = left == right ? 0 : (left ? -1 : 1);
++                if (!knownButtons || (back && side != 0)) {
++                    // Back buttons that name a side go first, then other buttons that name one, then back buttons
++                    // that name none, then the rest
++                    unnamed_rank[unnamed_count] = side != 0 ? (back ? 0 : 1) : (back ? 2 : 3);
++                    unnamed_side[unnamed_count] = side;
++                    unnamed[unnamed_count++] = button;
++                }
+             }
+             if (mapping && mapping->kind == EMappingKind_None) {
+                 mapping->kind = EMappingKind_Button;
+@@ -1925,6 +1955,28 @@
+             }
+             ++button;
+         }
++        SDL_InputMapping *paddles[] = { &out->left_paddle1, &out->right_paddle1, &out->left_paddle2, &out->right_paddle2 };
++        const bool mapsPaddles = paddles[0]->kind != EMappingKind_None || paddles[1]->kind != EMappingKind_None ||
++                                 paddles[2]->kind != EMappingKind_None || paddles[3]->kind != EMappingKind_None;
++        for (int rank = 0; rank < 4 && !mapsPaddles; ++rank) {
++            for (int i = 0; i < unnamed_count; ++i) {
++                const int side = unnamed_side[i];
++                if (unnamed_rank[i] != rank) {
++                    continue;
++                }
++                for (int slot = 0; slot < 4; ++slot) {
++                    // Even slots are left paddles and odd ones right
++                    if (side != 0 && (slot % 2 == 0) != (side < 0)) {
++                        continue;
++                    }
++                    if (paddles[slot]->kind == EMappingKind_None) {
++                        paddles[slot]->kind = EMappingKind_Button;
++                        paddles[slot]->target = unnamed[i];
++                        break;
++                    }
++                }
++            }
++        }
+ 
+         return true;
+     }

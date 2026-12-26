@@ -55,3 +55,7 @@ Scope: one connection at a time. The core exposes the setting as `PeerConnection
 The core's WebRTC tests cover it:
 - two of our connections still connect when only one of them sets it, and only that one changes its DTLS setup;
 - a DTLS peer with an RSA certificate that signs only with SHA-1 fails the handshake without the setting and completes it with it.
+
+# SDL3 unnamed buttons on iOS
+
+`sdl3-mfi-unnamed-buttons.patch` is a project-local change to SDL 3.4.16's Apple controller driver, applied the same way. The driver maps a controller's buttons by the names the Game Controller framework gives them and leaves any other button out of the gamepad, so the back buttons of controllers it does not recognize, such as phone grips, could not be pressed or mapped. With the patch, buttons with names it doesn't know take the paddles on a controller it maps no paddles for, at most four. On controllers whose buttons the driver knows (Xbox, DualShock 4, DualSense and Switch, counted only under their maker's own name) only back buttons that name a side are added, such as the DualSense Edge's "Back Left Button 0"; phone grips reported as one of those count as unknown, and the Siri Remote is left alone. Back buttons (Paddle or Back in the name) that name a side go first, then other buttons that name one, then back buttons that name none, then the rest; a named side takes a paddle on that side, and the others take whichever is free, left then right. Triggers, which the driver also lists as buttons, keep their axes because they match their names first.

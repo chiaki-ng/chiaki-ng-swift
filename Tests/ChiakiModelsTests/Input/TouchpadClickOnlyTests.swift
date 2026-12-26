@@ -45,3 +45,18 @@ import Testing
     #expect(TouchpadTapClicks.always.clicks(controllerClicks: true))
     #expect(!TouchpadTapClicks.off.clicks(controllerClicks: false))
 }
+
+@Test func aControllerHasOnlyTheButtonsItReportsOrAllWhenNotKnown() {
+    let backAndStart = ControllerDevice(
+        id: 1, preferenceKey: "pad", name: "Pad", transport: "USB", individual: true, rumble: false,
+        lights: false, motion: false, touchpad: false, buttons: (1 << 4) | (1 << 6)
+    )
+    #expect(backAndStart.has(button: 4))
+    #expect(!backAndStart.has(button: 15))
+    #expect(!backAndStart.has(button: 40))
+    let unknown = ControllerDevice(
+        id: 2, preferenceKey: "other", name: "Other", transport: "USB", individual: true, rumble: false,
+        lights: false, motion: false, touchpad: false
+    )
+    #expect(unknown.has(button: 15))
+}

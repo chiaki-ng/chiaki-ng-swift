@@ -329,6 +329,13 @@ auto InputThread::describe(SDL_JoystickID id, SDL_Gamepad* gamepad) -> Entry {
   device.connection = SDL_GetGamepadConnectionState(gamepad);
   const SDL_GamepadType type = SDL_GetGamepadType(gamepad);
   device.family = family_of(type);
+  // Controllers made for PlayStation, such as phone grips, report a generic or
+  // Xbox type but carry PlayStation markings and name
+  if (const char* named = SDL_GetGamepadName(gamepad);
+      named != nullptr && device.family != NX_INPUT_FAMILY_NINTENDO &&
+      std::strstr(named, "PlayStation") != nullptr) {
+    device.family = NX_INPUT_FAMILY_PLAYSTATION;
+  }
   device.triggers = is_dualsense(device.vendor, device.product);
   device.waveform = device.triggers &&
                     device.connection == SDL_JOYSTICK_CONNECTION_WIRELESS &&
@@ -343,6 +350,13 @@ auto InputThread::describe(SDL_JoystickID id, SDL_Gamepad* gamepad) -> Entry {
   device.gyro = SDL_GamepadHasSensor(gamepad, SDL_SENSOR_GYRO);
   device.accel = SDL_GamepadHasSensor(gamepad, SDL_SENSOR_ACCEL);
   device.touchpad = SDL_GetNumGamepadTouchpads(gamepad) > 0;
+  device.buttons = 0;
+  for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT && button < 32;
+       ++button) {
+    if (SDL_GamepadHasButton(gamepad, static_cast<SDL_GamepadButton>(button))) {
+      device.buttons |= 1U << button;
+    }
+  }
   const char* name = SDL_GetGamepadName(gamepad);
   const char* serial = SDL_GetGamepadSerial(gamepad);
   SDL_strlcpy(device.name, name != nullptr ? name : "Controller",

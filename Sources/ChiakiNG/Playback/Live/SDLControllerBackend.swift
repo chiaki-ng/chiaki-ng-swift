@@ -75,7 +75,7 @@ extension ControllersClient {
                                     lights: device.rgb, motion: device.gyro, touchpad: device.touchpad,
                                     waveform: device.waveform, adaptiveTriggers: device.triggers,
                                     family: ControllerFamily(rawValue: Int(device.family)) ?? .generic,
-                                    hdRumble: device.hd_rumble)
+                                    hdRumble: device.hd_rumble, buttons: device.buttons)
         }
     }
     /// Normalises a Bluetooth address style serial to lowercase hyphen-separated pairs so the same controller

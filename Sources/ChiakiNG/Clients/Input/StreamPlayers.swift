@@ -333,7 +333,8 @@ final class StreamPlayers {
         logger.enqueue(.controllerDiagnostic(
             "Stream controller \"\(device.name)\" over \(device.transport): rumble \(device.rumble), "
                 + "motion \(device.motion), touchpad \(device.touchpad), lights \(device.lights), "
-                + "holds the phone \(device.holdsPhone)"
+                + "holds the phone \(device.holdsPhone), family \(device.family), "
+                + "buttons \((0..<32).filter { device.has(button: $0) }.map(String.init).joined(separator: " "))"
         ))
     }
 
@@ -363,9 +364,11 @@ final class StreamPlayers {
             surface: overlay.surface,
             deviceMotion: motion.deviceMotionAvailable && phoneMotionDrivesGyro
         )
+        // A button mapped to the touchpad click counts only when the controller has it, or nothing would be
+        // left to click with
         var controllerClicks = false
         if let device = playerOne.device, device.id != ControllerDevice.keyboardID {
-            controllerClicks = device.touchpad || lane.touchButton != nil
+            controllerClicks = device.touchpad || lane.touchButton.map { device.has(button: Int($0)) } == true
         }
         overlay.controllerClicksTouchpad(controllerClicks)
         environment.pipeline.assign(pad: 0, lane, live: phase == .active)

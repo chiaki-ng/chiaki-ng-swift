@@ -1,7 +1,7 @@
 /// When a tap on the on-screen touchpad clicks it.
 public enum TouchpadTapClicks: String, Codable, Equatable, Sendable, CaseIterable {
     /// Only while player one's controller cannot click the touchpad itself, with a touchpad of its own or a
-    /// button mapped to it, so a finger resting on the screen does not click by mistake.
+    /// button it has mapped to the click, so a finger resting on the screen does not click by mistake.
     case automatic
 
     /// Always, as an extra touchpad click beside the controller's.

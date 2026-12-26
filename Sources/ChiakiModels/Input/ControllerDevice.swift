@@ -66,6 +66,17 @@ public struct ControllerDevice: Equatable, Sendable, Identifiable {
     /// Whether it plays HD rumble.
     public let hdRumble: Bool
 
+    /// The gamepad buttons it has, bit n for button n; every bit when not known.
+    public let buttons: UInt32
+
+    /// Whether it has a gamepad button.
+    ///
+    /// - Parameter button: The button's code.
+    /// - Returns: `true` when it has the button, or when its buttons are not known.
+    public func has(button: Int) -> Bool {
+        (0..<32).contains(button) && buttons & (1 << UInt32(button)) != 0
+    }
+
     /// Creates a device.
     ///
     /// - Parameters:
@@ -82,10 +93,11 @@ public struct ControllerDevice: Equatable, Sendable, Identifiable {
     ///   - adaptiveTriggers: Whether it has adaptive triggers.
     ///   - family: The maker family.
     ///   - hdRumble: Whether it plays HD rumble.
+    ///   - buttons: The gamepad buttons it has, bit n for button n, or every bit when not known.
     public init(id: UInt32, preferenceKey: String, name: String, transport: String,
                 individual: Bool, rumble: Bool, lights: Bool, motion: Bool, touchpad: Bool,
                 waveform: Bool = false, adaptiveTriggers: Bool = false,
-                family: ControllerFamily = .playStation, hdRumble: Bool = false) {
+                family: ControllerFamily = .playStation, hdRumble: Bool = false, buttons: UInt32 = .max) {
         self.id = id
         self.preferenceKey = preferenceKey
         self.name = name
@@ -99,6 +111,7 @@ public struct ControllerDevice: Equatable, Sendable, Identifiable {
         self.adaptiveTriggers = adaptiveTriggers
         self.family = family
         self.hdRumble = hdRumble
+        self.buttons = buttons
     }
 
     /// Whether this is the keyboard and mouse.

@@ -17,6 +17,8 @@ typedef struct {
   int connection;
   int family;
   bool rumble, rgb, gyro, accel, touchpad, waveform, triggers, hd_rumble;
+  // Bit n set when the controller has SDL gamepad button n
+  uint32_t buttons;
   char name[128], serial[128], guid[64];
 } nx_input_device;
 enum {
