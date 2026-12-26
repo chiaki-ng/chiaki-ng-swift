@@ -41,14 +41,4 @@ public enum DisplayRefreshRate {
     @MainActor public static func generatedRates(sourceFPS: Int) -> [Int] {
         PresentationFrameRate.generatedRates(sourceFPS: sourceFPS, displayMaximum: maximum)
     }
-
-    /// The rate generated frames are shown at here for a stream.
-    ///
-    /// - Parameters:
-    ///   - choice: The rate chosen, or `nil` for the fastest.
-    ///   - sourceFPS: The stream's frame rate.
-    /// - Returns: The rate, or `nil` when this screen shows none evenly.
-    @MainActor public static func generatedRate(choice: Int?, sourceFPS: Int) -> Int? {
-        PresentationFrameRate.generatedRate(choice: choice, sourceFPS: sourceFPS, displayMaximum: maximum)
-    }
 }

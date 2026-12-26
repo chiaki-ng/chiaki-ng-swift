@@ -130,7 +130,7 @@ final class CloudStreamLauncher {
             upscaler: picture.upscaler,
             nativeHeight: picture.height(for: service),
             generated120: picture.usesGenerated120(for: service),
-            generatedRate: picture.generatedFrameRate
+            chosen: picture.presentationFrameRate == .generated120
         )
         player.native.cloudStableQuality = request.title.service == .psCloud && picture
             .psCloudQuality == .stable

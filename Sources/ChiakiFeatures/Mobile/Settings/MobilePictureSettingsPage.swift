@@ -497,9 +497,9 @@ private struct MobilePictureDisplayGroup: View {
         DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height)
     }
 
-    /// The frame rate choice, as the native rate or a generated one.
-    private var frameRate: Binding<FrameRateChoice> {
-        FrameRateChoice.binding(presentation: $presentation, generatedRate: $generatedRate, fps: fps)
+    /// Whether frames are generated.
+    private var frameGeneration: Binding<Bool> {
+        FrameGenerationSwitch.binding(presentation: $presentation, generatedRate: $generatedRate)
     }
 
     var body: some View {
@@ -521,20 +521,9 @@ private struct MobilePictureDisplayGroup: View {
                     : .mobilePictureUpscalerAdvanced
             }
             .disabled(output == .disabled)
-            MobilePickerRow(
-                .mobilePicturePresentationFrameRate,
-                selection: frameRate,
-                choices: generationOffered || presentation == .generated120
-                    ? FrameRateChoice.choices(fps: fps)
-                    : [.native]
-            ) { choice in
-                switch choice {
-                case .native:
-                    .mobilePicturePresentationNative(fps: fps)
-                case .generated(let rate):
-                    .mobilePicturePresentationGenerated(fps: rate, factor: rate / max(fps, 1))
-                }
-            }
+            MobileToggleRow(.mobilePictureFrameGeneration, isOn: frameGeneration)
+                .disabled(!generationOffered && presentation == .source)
+                .accessibilityIdentifier("picture-frame-generation")
             if let fullScreen {
                 MobileToggleRow(
                     .mobilePictureFullScreen,

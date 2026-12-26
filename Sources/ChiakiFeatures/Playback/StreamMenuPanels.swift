@@ -367,18 +367,16 @@ struct StreamMenuPanelContent: View {
     private var picturePanel: some View {
         StreamMenuRows {
             panelTitle(.playbackMenuPanelPicture)
-            StreamMenuDropdown(
-                title: .playbackMenuPictureFrameRate,
-                options: FrameRateChoice.choices(fps: configuration.sourceFPS),
-                optionTitle: { $0.title(fps: configuration.sourceFPS) },
-                selection: FrameRateChoice.binding(
-                    presentation: binding(\.presentationFrameRate),
-                    generatedRate: binding(\.generatedFrameRate),
-                    fps: configuration.sourceFPS
+            focused(
+                Toggle(
+                    .playbackMenuPictureFrameGeneration,
+                    isOn: FrameGenerationSwitch.binding(
+                        presentation: binding(\.presentationFrameRate),
+                        generatedRate: binding(\.generatedFrameRate)
+                    )
                 ),
                 target: .pictureGenerated,
-                focus: focus,
-                focused: focusedControl == .pictureGenerated
+                highlight: false
             )
             .disabled(!frameGenerationEligible)
             if !frameGenerationEligible {

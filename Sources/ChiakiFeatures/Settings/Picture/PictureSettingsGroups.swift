@@ -323,9 +323,9 @@ public struct PictureDisplayGroup: View {
         )
     }
 
-    /// The frame rate choice, as the native rate or a generated one.
-    private var frameRate: Binding<FrameRateChoice> {
-        FrameRateChoice.binding(presentation: $presentation, generatedRate: $generatedRate, fps: fps)
+    /// Whether frames are generated.
+    private var frameGeneration: Binding<Bool> {
+        FrameGenerationSwitch.binding(presentation: $presentation, generatedRate: $generatedRate)
     }
 
     public var body: some View {
@@ -345,15 +345,10 @@ public struct PictureDisplayGroup: View {
                 }.disabled(output == .disabled)
             }
             Divider()
-            SettingsRow(.settingsPicturePresentationFrameRate) {
-                Picker(.settingsPicturePresentationFrameRate, selection: frameRate) {
-                    ForEach(FrameRateChoice.choices(fps: fps), id: \.self) { choice in
-                        Text(choice.title(fps: fps)).tag(choice)
-                            .disabled(choice.isGenerated
-                                && !DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height))
-                    }
-                }
-            }
+            Toggle(.settingsPictureFrameGeneration, isOn: frameGeneration)
+                .disabled(presentation == .source
+                    && !DisplayRefreshRate.showsGeneratedFrames(sourceFPS: fps, height: height))
+                .accessibilityIdentifier("picture-frame-generation")
             if hdr {
                 Text(.settingsPicturePresentationHdrFooter)
                     .font(.caption).foregroundStyle(.secondary)

@@ -15409,19 +15409,36 @@
         }
       }
     },
+    "mobile.picture.frameGeneration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame Generation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帧生成"
+          }
+        }
+      }
+    },
     "mobile.picture.frameGenerationFooter" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Frame generation requires supported hardware and a %(rate)lld Hz display."
+            "value" : "Generated frames are shown up to the display's refresh rate, at most 240 fps, and fewer when the device can't keep up. Needs supported hardware and a display of at least %(rate)lld Hz."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "帧生成需要受支持的硬件和 %(rate)lld Hz 显示器。"
+            "value" : "生成的帧最高按显示器刷新率显示（最多 240 fps），设备跟不上时会减少。需要受支持的硬件和至少 %(rate)lld Hz 的显示器。"
           }
         }
       }
@@ -15626,57 +15643,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画质设置"
-          }
-        }
-      }
-    },
-    "mobile.picture.presentationFrameRate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Presentation Frame Rate"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "呈现帧率"
-          }
-        }
-      }
-    },
-    "mobile.picture.presentationGenerated" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps (%(factor)lld×)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps（%(factor)lld×）"
-          }
-        }
-      }
-    },
-    "mobile.picture.presentationNative" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps (native)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps（原生）"
           }
         }
       }
@@ -28893,6 +28859,23 @@
         }
       }
     },
+    "playback.menu.pictureFrameGeneration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame Generation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帧生成"
+          }
+        }
+      }
+    },
     "playback.menu.pictureFrameGenerationHdr" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28923,24 +28906,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要 720p 或 1080p 串流，以及 %(rate)lld Hz 显示器。"
-          }
-        }
-      }
-    },
-    "playback.menu.pictureFrameRate" : {
-      "comment" : "Title of the stream menu's choice between the stream's own frame rate and a rate generated frames are shown at.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frame Rate"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帧率"
           }
         }
       }
@@ -39688,19 +39653,36 @@
         }
       }
     },
+    "settings.picture.frameGeneration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame generation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帧生成"
+          }
+        }
+      }
+    },
     "settings.picture.frameGenerationFooter" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Frame generation requires supported hardware and a %(refreshRate)lld Hz display."
+            "value" : "Generated frames are shown up to the display's refresh rate, at most 240 fps, and fewer when the device can't keep up. Needs supported hardware and a display of at least %(refreshRate)lld Hz."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "帧生成需要受支持的硬件和 %(refreshRate)lld Hz 显示器。"
+            "value" : "生成的帧最高按显示器刷新率显示（最多 240 fps），设备跟不上时会减少。需要受支持的硬件和至少 %(refreshRate)lld Hz 的显示器。"
           }
         }
       }
@@ -39909,40 +39891,6 @@
         }
       }
     },
-    "settings.picture.presentationFrameRate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Presentation frame rate"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "呈现帧率"
-          }
-        }
-      }
-    },
-    "settings.picture.presentationGenerated" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps (%(factor)lld×)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps（%(factor)lld×）"
-          }
-        }
-      }
-    },
     "settings.picture.presentationHdrFooter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39956,23 +39904,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HDR 串流以原生帧率播放；帧生成适用于标准动态范围串流。"
-          }
-        }
-      }
-    },
-    "settings.picture.presentationNative" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps (native)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%(fps)lld fps（原生）"
           }
         }
       }

@@ -399,6 +399,15 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   CNLiveEncodedVideo *_encodedDecoder;
   // How many frames are shown for each decoded one while frames are generated: 2, or 4
   NSInteger _frameGenerationRate;
+  NSInteger _rememberedStepDown;
+  NSInteger _frameGenerationFallbackRate;
+  // The step down last remembered or reported, so each further one is reported once
+  NSInteger _reportedStepDown;
+  // Whether a generated frame was shown since frameGenerationStarted was set
+  std::shared_ptr<std::atomic<bool>> _generationShown;
+  void (^_frameGenerationStarted)(void);
+  // Guards the two above, which frames read off the main thread
+  os_unfair_lock _startedLock;
   CNVideoSurface *_surface;
   std::unique_ptr<CNStreamRelay> _relay;
   video::Exclusive<chiaki_bridge::Stream> _stream;
@@ -689,38 +698,83 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   return _targetOutputHeight;
 }
 - (void)setSourceFrameRate:(NSInteger)frameRate {
+  const NSInteger previous = self.sourceFrameRate;
   _sourceFrameRate = frameRate == 30 ? 30 : 60;
   [_frameInterpolation setSourceFrameRate:_sourceFrameRate];
+  [self updateFallbackAvailable];
   [self applyFrameGeneration];
+  void (^changed)(NSInteger) = self.sourceFrameRateChanged;
+  if (changed && self.sourceFrameRate != previous) {
+    changed(self.sourceFrameRate);
+  }
 }
 - (void)setFrameGenerationRate:(NSInteger)rate {
   _frameGenerationRate = rate;
   [self applyFrameGeneration];
 }
-- (void)retryChosenRate {
-  [_frameInterpolation clearTooSlowForThree];
+- (void)setRememberedStepDown:(NSInteger)stepDown {
+  _rememberedStepDown = stepDown;
+  [self restoreStepDown];
+}
+/// Starts frame generation from the remembered step down, then applies it.
+- (void)restoreStepDown {
+  _frameInterpolation.stepDown = _rememberedStepDown;
+  _reportedStepDown = _rememberedStepDown;
   [self applyFrameGeneration];
+}
+/// Tells the app when frame generation stepped down further than before, so it can remember it.
+- (void)reportStepDown {
+  const NSInteger stepDown = _frameInterpolation.stepDown;
+  if (stepDown <= _reportedStepDown) {
+    return;
+  }
+  _reportedStepDown = stepDown;
+  void (^stepped)(NSInteger) = self.frameGenerationSteppedDown;
+  if (stepped) {
+    stepped(stepDown);
+  }
 }
 - (NSInteger)frameGenerationRate {
   return _frameGenerationRate;
 }
+- (void)setFrameGenerationFallbackRate:(NSInteger)rate {
+  _frameGenerationFallbackRate = rate;
+  [self updateFallbackAvailable];
+  [self applyFrameGeneration];
+}
+- (NSInteger)frameGenerationFallbackRate {
+  return _frameGenerationFallbackRate;
+}
+/// Tells the interpolator whether stepping down has a slower rate to go to for the stream's rate.
+- (void)updateFallbackAvailable {
+  _frameInterpolation.fallbackAvailable = [self factorForRate:_frameGenerationFallbackRate] >= 2;
+}
+/// How many frames are shown for each decoded one at a rate: 2 to 4, halving a rate configured for
+/// a faster stream than the one that came, such as 240 for a stream that turned out 30 fps; 0 when
+/// the rate is no such multiple.
+- (NSInteger)factorForRate:(NSInteger)rate {
+  const NSInteger source = self.sourceFrameRate;
+  if (rate <= 0 || rate % source != 0) {
+    return 0;
+  }
+  NSInteger factor = rate / source;
+  while (factor > 4 && factor % 2 == 0) {
+    factor /= 2;
+  }
+  return factor >= 2 && factor <= 4 ? factor : 0;
+}
 - (NSInteger)sourceFrameRate {
   return _sourceFrameRate == 30 ? 30 : 60;
 }
-/// How many frames are shown for each decoded one at the generated rate: 2 to 4, or 0 when the
-/// rate is no such multiple of the stream's, as when a guest stream's rate turns out other than
-/// expected.
+/// How many frames are shown for each decoded one: 2 to 4 at the generated rate, or at the slower
+/// rate the screen shows evenly once frame generation stepped down; 0 when the rate is no such
+/// multiple of the stream's, as when a guest stream's rate turns out other than expected, or when
+/// it stepped down with no slower rate to go to.
 - (NSInteger)frameGenerationFactor {
-  const NSInteger source = self.sourceFrameRate;
-  if (_frameGenerationRate <= 0 || _frameGenerationRate % source != 0) {
-    return 0;
-  }
-  const NSInteger factor = _frameGenerationRate / source;
-  if (factor == 4 && _frameInterpolation.tooSlowForThree) {
-    // Half the rate, which a screen showing four times the stream's rate shows evenly too
-    return 2;
-  }
-  return factor >= 2 && factor <= 4 ? factor : 0;
+  const NSInteger stepDown = _frameInterpolation.stepDown;
+  const NSInteger rate =
+      stepDown >= 2 ? 0 : (stepDown == 1 ? _frameGenerationFallbackRate : _frameGenerationRate);
+  return [self factorForRate:rate];
 }
 - (void)setFrameGenerationEnabled:(BOOL)enabled {
   _frameGenerationEnabled = enabled;
@@ -742,7 +796,8 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
 /// decoded frames alone on doubled refresh ticks land unevenly.
 - (BOOL)generating {
   return _frameGenerationEnabled && self.frameGenerationFactor >= 2 &&
-         _frameInterpolation.supported && !_frameInterpolation.declining;
+         _frameInterpolation.supported && !_frameInterpolation.declining &&
+         _frameInterpolation.stepDown < 2;
 }
 /// Shows frames at the generated rate, on paced refresh ticks, while frames are generated, and at
 /// the stream's own rate in the chosen presentation mode otherwise.
@@ -751,6 +806,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   if (factor >= 2) {
     [_frameInterpolation setFramesBetween:factor - 1];
   }
+  // Stepped down past every rate, the interpolator rests as well
   [_frameInterpolation setEnabled:_frameGenerationEnabled && factor >= 2];
   const BOOL generating = self.generating;
   // The frames generated before a decoded one, the decoded one, and one more
@@ -938,6 +994,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   _streamLock = OS_UNFAIR_LOCK_INIT;
   _hapticPathLock = OS_UNFAIR_LOCK_INIT;
   _pictureLock = OS_UNFAIR_LOCK_INIT;
+  _startedLock = OS_UNFAIR_LOCK_INIT;
   _hapticPath = std::make_shared<const CNHapticPath>();
   _hapticAudioQueue =
       dispatch_queue_create("io.streetpea.chiaki.haptic-audio", DISPATCH_QUEUE_SERIAL);
@@ -961,6 +1018,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   _frameInterpolation.decliningChanged = ^{
     dispatch_async(dispatch_get_main_queue(), ^{
       [weakSelf applyFrameGeneration];
+      [weakSelf reportStepDown];
     });
   };
   return self;
@@ -1874,8 +1932,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
 /// Starts a stream's checks afresh: the chosen generated rate is tried again, and the pictures are
 /// checked for a 30 fps game from the start.
 - (void)resetForNewStream {
-  [_frameInterpolation clearTooSlowForThree];
-  [self applyFrameGeneration];
+  [self restoreStepDown];
   os_unfair_lock_lock(&_pictureLock);
   _hasPicture = NO;
   _previousRepeated = NO;
@@ -1956,12 +2013,33 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
     }];
   }
 }
+- (void)setFrameGenerationStarted:(void (^)(void))started {
+  void (^copied)(void) = [started copy];
+  auto shown = std::make_shared<std::atomic<bool>>(false);
+  os_unfair_lock_lock(&_startedLock);
+  _frameGenerationStarted = copied;
+  _generationShown = shown;
+  os_unfair_lock_unlock(&_startedLock);
+}
+- (void (^)(void))frameGenerationStarted {
+  os_unfair_lock_lock(&_startedLock);
+  void (^started)(void) = _frameGenerationStarted;
+  os_unfair_lock_unlock(&_startedLock);
+  return started;
+}
 - (void)presentSurface:(CVPixelBufferRef)surface {
   [self notePicture:surface];
   CNVideoSurface *videoSurface = _surface;
+  os_unfair_lock_lock(&_startedLock);
+  std::shared_ptr<std::atomic<bool>> shown = _generationShown;
+  void (^started)(void) = _frameGenerationStarted;
+  os_unfair_lock_unlock(&_startedLock);
   [_frameInterpolation offer:surface
                      handler:^(CVPixelBufferRef output, BOOL generated) {
                        [videoSurface offer:output generated:generated];
+                       if (generated && started && shown && !shown->exchange(true)) {
+                         dispatch_async(dispatch_get_main_queue(), started);
+                       }
                      }];
 }
 - (NSUInteger)currentKakusanSession {

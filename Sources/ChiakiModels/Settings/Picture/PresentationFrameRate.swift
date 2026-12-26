@@ -11,9 +11,13 @@ public enum PresentationFrameRate: String, Codable, CaseIterable, Sendable {
     /// each pair.
     public static let mostGeneratedFactor = 4
 
-    /// The fastest generated frames are shown: faster would need three generated frames within a 60 fps
-    /// stream's frame, more than the interpolator manages at 1080p.
-    public static let fastestGeneratedRate = 120
+    /// The fastest generated frames are shown: four times a 60 fps stream, on a 240 Hz screen. Devices too
+    /// slow for three generated frames within a frame fall back to one.
+    public static let fastestGeneratedRate = 240
+
+    /// The preference holding when frame generation was last turned on, after which step downs remembered
+    /// on this device no longer count, so the fastest rate is tried again.
+    public static let turnedOnPreference = "frameGenerationTurnedOnAt"
 
     /// The rates generated frames can be shown at for a stream on a screen: two, three or four times the
     /// stream's rate, where the screen refreshes at a whole multiple of the rate, so every frame is shown

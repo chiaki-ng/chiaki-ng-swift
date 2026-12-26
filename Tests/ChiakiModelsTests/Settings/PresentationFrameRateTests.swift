@@ -9,7 +9,8 @@ import Testing
     #expect(PresentationFrameRate.generatedRates(sourceFPS: 60, displayMaximum: 60).isEmpty)
     #expect(PresentationFrameRate.generatedRates(sourceFPS: 30, displayMaximum: 90) == [90])
     #expect(PresentationFrameRate.generatedRates(sourceFPS: 30, displayMaximum: 180) == [60, 90])
-    #expect(PresentationFrameRate.generatedRates(sourceFPS: 60, displayMaximum: 240) == [120])
+    #expect(PresentationFrameRate.generatedRates(sourceFPS: 60, displayMaximum: 240) == [120, 240])
+    #expect(PresentationFrameRate.generatedRates(sourceFPS: 60, displayMaximum: 180) == [180])
     #expect(PresentationFrameRate.generatedRates(sourceFPS: 30, displayMaximum: 240) == [60, 120])
     #expect(PresentationFrameRate.generatedRates(sourceFPS: 60, displayMaximum: 144).isEmpty)
 }
@@ -26,6 +27,8 @@ import Testing
     #expect(PresentationFrameRate.generatedRate(choice: 120, sourceFPS: 30, displayMaximum: 90) == 90)
     #expect(PresentationFrameRate.generatedRate(choice: 60, sourceFPS: 30, displayMaximum: 90) == 90)
     #expect(PresentationFrameRate.generatedRate(choice: 120, sourceFPS: 60, displayMaximum: 60) == nil)
+    #expect(PresentationFrameRate.generatedRate(choice: nil, sourceFPS: 60, displayMaximum: 240) == 240)
+    #expect(PresentationFrameRate.generatedRate(choice: nil, sourceFPS: 30, displayMaximum: 240) == 120)
 }
 
 @Test func theChosenRateIsSavedAndOlderSettingsUseTheFastest() throws {

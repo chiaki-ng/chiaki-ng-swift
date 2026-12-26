@@ -152,9 +152,21 @@ typedef struct {
 /// The rate generated frames are shown at: 2, 3 or 4 times the stream's rate. Frames are not
 /// generated while it is no such multiple of the stream's rate, or 0.
 @property(nonatomic) NSInteger frameGenerationRate;
-/// Tries the chosen rate again after it proved too slow and frames were generated at half of it, as
-/// when the player chooses a rate.
-- (void)retryChosenRate;
+/// How far frame generation starts stepped down, from what proved too slow on this device before: 0
+/// not at all, 1 one frame between decoded ones instead of three, 2 none. Setting it restarts frame
+/// generation from it now, and every new stream starts from it.
+@property(nonatomic) NSInteger rememberedStepDown;
+/// The slower generated rate the screen shows evenly that frame generation steps down to, or 0 when
+/// there is none and it stops generating instead.
+@property(nonatomic) NSInteger frameGenerationFallbackRate;
+/// Called on the main thread when frame generation steps down further than it started, with how
+/// far, so the app can remember it for this device.
+@property(nonatomic, copy, nullable) void (^frameGenerationSteppedDown)(NSInteger stepDown);
+/// Called once on the main thread when a generated frame is next shown after this is set.
+@property(nonatomic, copy, nullable) void (^frameGenerationStarted)(void);
+/// Called on the main thread when the stream's frame rate changes, as when a guest stream turns out
+/// at another rate than expected, so the app can work frame generation out again for it.
+@property(nonatomic, copy, nullable) void (^sourceFrameRateChanged)(NSInteger frameRate);
 @property(nonatomic) BOOL frameGenerationEnabled;
 /// When decoded frames reach the screen: immediate on Mac and synced elsewhere until set. Frame
 /// generation always presents on refresh ticks.

@@ -62,6 +62,7 @@ private struct StreamMenuPanelHost: View {
 
 extension MenuFocusTests {
     @Test(arguments: [
+        (StreamMenuPanel.picture, [StreamMenuControl.pictureGenerated]),
         (StreamMenuPanel.colour, [StreamMenuControl.colourBrightness]),
         (StreamMenuPanel.sound, [StreamMenuControl.soundVolume]),
         (StreamMenuPanel.sound, [StreamMenuControl.soundAudio3D, .soundSpatial])
@@ -96,8 +97,6 @@ extension MenuFocusTests {
     @Test(arguments: [
         (StreamMenuPanel.picture, StreamMenuControl.pictureOutput,
          StreamTuningConfiguration(nativeHeight: 1080)),
-        (StreamMenuPanel.picture, StreamMenuControl.pictureGenerated,
-         StreamTuningConfiguration(frameGenerationAvailable: true)),
         (StreamMenuPanel.stream, StreamMenuControl.streamResolution,
          StreamTuningConfiguration(launchOptions: .cloud("pscloud")))
     ])

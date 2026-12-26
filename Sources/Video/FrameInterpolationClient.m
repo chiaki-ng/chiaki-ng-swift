@@ -50,11 +50,18 @@
   return NO;
 }
 
-- (BOOL)tooSlowForThree {
+- (NSInteger)stepDown {
+  return 0;
+}
+
+- (void)setFallbackAvailable:(BOOL)available {
+}
+
+- (BOOL)fallbackAvailable {
   return NO;
 }
 
-- (void)clearTooSlowForThree {
+- (void)setStepDown:(NSInteger)stepDown {
 }
 
 - (void)stop {
@@ -76,6 +83,10 @@
 /// passed straight on when they do not.
 static const NSUInteger CNFrameInterpolationCheckFrames = 60;
 static const CFTimeInterval CNFrameInterpolationBackOffSeconds = 10;
+/// Back-offs in one stream after which frames are shown at the stream's rate for the rest of it.
+static const NSUInteger CNFrameInterpolationBackOffsToGiveUp = 3;
+/// How soon after the last a back-off has to come to count toward giving up.
+static const CFTimeInterval CNFrameInterpolationBackOffMemorySeconds = 120;
 /// The most frames generated between two decoded ones, as for a 30 fps stream shown at 120.
 static const NSUInteger CNMostFramesBetween = 3;
 
@@ -136,7 +147,11 @@ static const NSUInteger CNMostFramesBetween = 3;
   BOOL _graceWindow;
   uint64_t _windowProcessed;
   uint64_t _windowMicroseconds;
-  atomic_bool _tooSlowForThree;
+  atomic_int _stepDown;
+  // Back-offs close together since the step down was last set, counted on the delivery path
+  NSUInteger _streamBackoffs;
+  CFTimeInterval _lastBackoff;
+  atomic_bool _fallbackAvailable;
   atomic_uint _framesBetweenNow;
   _Atomic NSUInteger _late;
   _Atomic NSUInteger _backoffs;
@@ -510,10 +525,11 @@ static const NSUInteger CNMostFramesBetween = 3;
   const uint64_t started = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
   const uint64_t budget = 1000000 / (uint64_t)self->_sourceFrameRate;
   const int64_t first = (self->_sequence - 1) * steps + 1;
-  // Submitted without waiting, so the queue is free while the GPU works; each generated frame is
-  // shown as soon as it is ready, and the decoded one after the last
+  // Submitted without waiting, so the queue is free while the GPU works. A generated frame reported
+  // before the last may still be being written, so all are shown once the last is reported, in
+  // order, and the decoded one after them
   dispatch_group_enter(self->_working);
-  __block NSUInteger delivered = 0;
+  __block NSUInteger reported = 0;
   __block BOOL ended = NO;
   void (^output)(CMTime, BOOL, NSError *) = ^(CMTime time, BOOL last, NSError *error) {
     if (ended) {
@@ -523,17 +539,8 @@ static const NSUInteger CNMostFramesBetween = 3;
       const int64_t step =
           CMTimeConvertScale(time, timescale, kCMTimeRoundingMethod_RoundHalfAwayFromZero).value;
       const int64_t index = step - first;
-      // Frames are shown in order; one reported out of order is left out, as are any before it
-      if (CMTIME_IS_NUMERIC(time) && index >= (int64_t)delivered && index < (int64_t)count) {
-        delivered = (NSUInteger)index + 1;
-        if ([self deliver:(__bridge CVPixelBufferRef)outputs[(NSUInteger)index]
-                generated:YES
-                   ticket:ticket
-                  handler:handler]) {
-          atomic_fetch_add_explicit(&self->_generated, 1, memory_order_relaxed);
-        } else {
-          atomic_fetch_add_explicit(&self->_late, 1, memory_order_relaxed);
-        }
+      if (CMTIME_IS_NUMERIC(time) && index >= 0 && index < (int64_t)count) {
+        reported |= (NSUInteger)1 << index;
       }
     } else {
       atomic_fetch_add_explicit(&self->_failures, 1, memory_order_relaxed);
@@ -544,6 +551,21 @@ static const NSUInteger CNMostFramesBetween = 3;
       return;
     }
     ended = YES;
+    if (!error) {
+      for (NSUInteger index = 0; index < count; index++) {
+        if (!(reported & ((NSUInteger)1 << index))) {
+          continue;
+        }
+        if ([self deliver:(__bridge CVPixelBufferRef)outputs[index]
+                generated:YES
+                   ticket:ticket
+                  handler:handler]) {
+          atomic_fetch_add_explicit(&self->_generated, 1, memory_order_relaxed);
+        } else {
+          atomic_fetch_add_explicit(&self->_late, 1, memory_order_relaxed);
+        }
+      }
+    }
     const uint64_t took = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - started) / 1000;
     atomic_fetch_add_explicit(&self->_processedMicroseconds, took, memory_order_relaxed);
     atomic_fetch_add_explicit(&self->_processed, 1, memory_order_relaxed);
@@ -621,12 +643,49 @@ static const NSUInteger CNMostFramesBetween = 3;
          atomic_load_explicit(&_backingOff, memory_order_relaxed);
 }
 
-- (BOOL)tooSlowForThree {
-  return atomic_load_explicit(&_tooSlowForThree, memory_order_relaxed);
+- (NSInteger)stepDown {
+  return atomic_load_explicit(&_stepDown, memory_order_relaxed);
 }
 
-- (void)clearTooSlowForThree {
-  atomic_store_explicit(&_tooSlowForThree, false, memory_order_relaxed);
+- (void)setFallbackAvailable:(BOOL)available {
+  atomic_store_explicit(&_fallbackAvailable, available, memory_order_relaxed);
+}
+
+- (BOOL)fallbackAvailable {
+  return atomic_load_explicit(&_fallbackAvailable, memory_order_relaxed);
+}
+
+/// Whether step downs are turned off for testing, with
+/// `defaults write io.github.chiaki-ng.chiaki-ng FrameGenerationStepDownOff -bool YES` or the debug
+/// build's bundle identifier: the fastest rate is kept, and remembered step downs are ignored.
++ (BOOL)stepDownOff {
+  return [NSUserDefaults.standardUserDefaults boolForKey:@"FrameGenerationStepDownOff"];
+}
+
+- (void)setStepDown:(NSInteger)stepDown {
+  if ([CNFrameInterpolationClient stepDownOff]) {
+    stepDown = 0;
+  }
+  pthread_mutex_lock(&_deliveryLock);
+  // A new start: earlier windows and back-offs no longer count
+  _streamBackoffs = 0;
+  const BOOL wasBackingOff = atomic_load_explicit(&_backingOff, memory_order_relaxed);
+  _backingOffUntil = 0;
+  atomic_store_explicit(&_backingOff, false, memory_order_relaxed);
+  atomic_store_explicit(&_stepDown, (int)MIN(MAX(stepDown, 0), 2), memory_order_relaxed);
+  [self restartWindows];
+  pthread_mutex_unlock(&_deliveryLock);
+  if (wasBackingOff) {
+    // Ended as a back-off ends by itself: the player hears of it, and the first frame generated
+    // after it does not blend in one from before
+    dispatch_async(_queue, ^{
+      if (self->_previous) {
+        CVPixelBufferRelease(self->_previous);
+        self->_previous = NULL;
+      }
+      [self reportDeclining];
+    });
+  }
 }
 
 - (void)setDeclining:(BOOL)declining {
@@ -693,48 +752,70 @@ static const NSUInteger CNMostFramesBetween = 3;
       atomic_load_explicit(&_processedMicroseconds, memory_order_relaxed) - _windowMicroseconds;
   const uint64_t budget = 1000000 / (uint64_t)MAX(_sourceFrameRate, 1);
   const BOOL behind = _recentShownStraight * 4 > _recentOffers;
-  const BOOL slow = processed > 0 ? microseconds > budget * processed : behind;
+  // Only interpolations measured too slow, or none finishing in a whole window while most frames
+  // waited for them: frames the network bunched say nothing about the device
+  const BOOL stalled = processed == 0 && _recentWaited * 2 > _recentOffers;
+  const BOOL slow = stalled || (processed > 0 && microseconds > budget * processed);
   // Over a frame's time on average while most frames wait for the interpolator, it can never catch
   // up
   const BOOL lagging =
       processed > 0 && microseconds > budget * processed && _recentWaited * 2 > _recentOffers;
-  const BOOL struggling =
-      behind || lagging || (processed > 0 && microseconds * 4 > budget * 5 * processed);
+  // Interpolation itself too slow, as opposed to frames the network bunched
+  const BOOL tooSlow =
+      stalled || lagging || (processed > 0 && microseconds * 4 > budget * 5 * processed);
+  const BOOL struggling = behind || tooSlow;
   const BOOL grace = _graceWindow;
   [self startWindow];
   if (grace) {
     // The first window after a change, as a new session starts, is not judged
     return NO;
   }
-  // Only interpolations too slow for three frames between count toward giving them up
+  // Only interpolations too slow for several frames between count toward giving them up
   _strugglingWindows = slow ? _strugglingWindows + 1 : 0;
-  const BOOL three =
-      atomic_load_explicit(&_framesBetweenNow, memory_order_relaxed) == CNMostFramesBetween &&
-      !atomic_load_explicit(&_tooSlowForThree, memory_order_relaxed);
-  if (!struggling && !(three && slow)) {
+  // Several frames between can give way to fewer only where the screen shows a slower rate evenly
+  const BOOL several = atomic_load_explicit(&_framesBetweenNow, memory_order_relaxed) >= 2 &&
+                       atomic_load_explicit(&_stepDown, memory_order_relaxed) == 0 &&
+                       atomic_load_explicit(&_fallbackAvailable, memory_order_relaxed);
+  if (!struggling && !(several && slow)) {
     return NO;
   }
-  if (three && slow && _strugglingWindows < 2) {
-    // A moment's slowdown does not give up three frames between
+  if (several && slow && _strugglingWindows < 2) {
+    // A moment's slowdown does not give up several frames between
     return NO;
   }
-  if (three && slow) {
-    _strugglingWindows = 0;
-    atomic_store_explicit(&_tooSlowForThree, true, memory_order_relaxed);
-    // Generating one frame between instead takes about half as long: the player switches to it for
-    // the rest of the stream rather than stepping back again and again
-    dispatch_async(_queue, ^{
-      [self
-          noteProblem:@"three frames between kept taking longer than a frame, so one is generated"];
-      void (^changed)(void) = self.decliningChanged;
-      if (changed) {
-        changed();
-      }
-    });
+  if (several && slow) {
+    // The player switches to the slower rate the screen shows evenly, or the stream's own, for the
+    // rest of the stream rather than stepping back again and again
+    [self stepDownTo:1
+                 why:@"several frames between kept taking longer than a frame, so fewer are "
+                     @"generated"];
     return NO;
   }
   _backingOffUntil = now + CNFrameInterpolationBackOffSeconds;
   atomic_fetch_add_explicit(&_backoffs, 1, memory_order_relaxed);
+  if (now - _lastBackoff > CNFrameInterpolationBackOffMemorySeconds) {
+    // Back-offs far apart, as from a network hiccup now and then, do not add up
+    _streamBackoffs = 0;
+  }
+  // Only back-offs from interpolation taking too long count toward stepping down, which is
+  // remembered; frames the network bunched say nothing about the device
+  if (tooSlow) {
+    _lastBackoff = now;
+    _streamBackoffs++;
+  }
+  if (tooSlow && _streamBackoffs >= CNFrameInterpolationBackOffsToGiveUp) {
+    if (several) {
+      [self stepDownTo:1
+                   why:@"interpolation kept falling behind with several frames between, so fewer "
+                       @"are generated"];
+    } else {
+      // Falling behind again and again even with fewer frames between: frames are shown at the
+      // stream's rate for the rest of the stream rather than stuttering every few seconds
+      [self stepDownTo:2
+                   why:@"interpolation kept falling behind, so frames are shown at the stream's "
+                       @"rate for the rest of the stream"];
+    }
+  }
   atomic_store_explicit(&_backingOff, true, memory_order_relaxed);
   dispatch_async(_queue, ^{
     [self
@@ -744,6 +825,28 @@ static const NSUInteger CNMostFramesBetween = 3;
     [self reportDeclining];
   });
   return NO;
+}
+
+/// Steps frame generation down and tells the player, starting the count of back-offs afresh.
+/// Called with the delivery lock held.
+- (void)stepDownTo:(int)stepDown why:(NSString *)why {
+  _strugglingWindows = 0;
+  _streamBackoffs = 0;
+  if ([CNFrameInterpolationClient stepDownOff]) {
+    dispatch_async(_queue, ^{
+      [self
+          noteProblem:[why stringByAppendingString:@" (not stepped down: turned off for testing)"]];
+    });
+    return;
+  }
+  atomic_store_explicit(&_stepDown, stepDown, memory_order_relaxed);
+  dispatch_async(_queue, ^{
+    [self noteProblem:why];
+    void (^changed)(void) = self.decliningChanged;
+    if (changed) {
+      changed();
+    }
+  });
 }
 
 /// Starts counting afresh after a change, as when frame generation is turned on, a back-off ends or
