@@ -13,13 +13,6 @@ extension StreamMenuOverlay {
         }
         var configuration = store.draft
         switch control {
-        case .pictureGenerated:
-            guard frameGenerationEligible else {
-                return true
-            }
-            configuration.presentationFrameRate = configuration.presentationFrameRate == .generated120
-                ? .source
-                : .generated120
         case .soundAudio3D:
             guard store.audio3DDisabledReason == nil else {
                 return true
@@ -178,6 +171,24 @@ extension StreamMenuOverlay {
             )
         case .pictureUpscaler:
             configuration.upscaler = cycled(configuration.upscaler, in: VideoUpscaler.allCases, by: offset)
+        case .pictureGenerated:
+            guard frameGenerationEligible else {
+                return true
+            }
+            let fps = configuration.sourceFPS
+            let choice = cycled(
+                FrameRateChoice.chosen(
+                    presentation: configuration.presentationFrameRate,
+                    generatedRate: configuration.generatedFrameRate,
+                    fps: fps
+                ),
+                in: FrameRateChoice.choices(fps: fps),
+                by: offset
+            )
+            choice.apply(
+                to: &configuration.presentationFrameRate,
+                generatedRate: &configuration.generatedFrameRate
+            )
         case .voiceChannel:
             guard let voiceChat, voiceChat.shown else {
                 return false

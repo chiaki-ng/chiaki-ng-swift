@@ -697,6 +697,10 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   _frameGenerationRate = rate;
   [self applyFrameGeneration];
 }
+- (void)retryChosenRate {
+  [_frameInterpolation clearTooSlowForThree];
+  [self applyFrameGeneration];
+}
 - (NSInteger)frameGenerationRate {
   return _frameGenerationRate;
 }
@@ -712,6 +716,10 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
     return 0;
   }
   const NSInteger factor = _frameGenerationRate / source;
+  if (factor == 4 && _frameInterpolation.tooSlowForThree) {
+    // Half the rate, which a screen showing four times the stream's rate shows evenly too
+    return 2;
+  }
   return factor >= 2 && factor <= 4 ? factor : 0;
 }
 - (void)setFrameGenerationEnabled:(BOOL)enabled {
@@ -1280,7 +1288,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   }
   _kakusanSession.fetch_add(1);
   _restRefused = NO;
-  [self resetPictureCheck];
+  [self resetForNewStream];
   chiaki_bridge::Stream *stream = [self openStream];
   if (_kakusanArmed && ![self applyKakusanHost:*stream]) {
     [self refuseStart:completion];
@@ -1345,7 +1353,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
     return;
   }
   _restRefused = NO;
-  [self resetPictureCheck];
+  [self resetForNewStream];
   chiaki_bridge::Stream *stream = [self openStream];
   const BOOL hevc = psCloud;
   const BOOL dynamicRange = hevc && hdr;
@@ -1863,7 +1871,11 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   return stream && stream->remove_couch_player((uint8_t)pad);
 }
 /// Starts the check of whether pictures repeat afresh, for a new stream.
-- (void)resetPictureCheck {
+/// Starts a stream's checks afresh: the chosen generated rate is tried again, and the pictures are
+/// checked for a 30 fps game from the start.
+- (void)resetForNewStream {
+  [_frameInterpolation clearTooSlowForThree];
+  [self applyFrameGeneration];
   os_unfair_lock_lock(&_pictureLock);
   _hasPicture = NO;
   _previousRepeated = NO;
@@ -2116,7 +2128,7 @@ static constexpr NSUInteger CNPictureChecksNeeded = 3;
   _kakusanArmed = NO;
   _kakusanSession.fetch_add(1);
   _restRefused = NO;
-  [self resetPictureCheck];
+  [self resetForNewStream];
   chiaki_bridge::Stream *stream = [self openStream];
   _requestedHeight = 0;
   _requestedFPS = 0;

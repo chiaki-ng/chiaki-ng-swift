@@ -50,6 +50,13 @@
   return NO;
 }
 
+- (BOOL)tooSlowForThree {
+  return NO;
+}
+
+- (void)clearTooSlowForThree {
+}
+
 - (void)stop {
   atomic_store_explicit(&_stopped, true, memory_order_relaxed);
 }
@@ -123,7 +130,14 @@ static const NSUInteger CNMostFramesBetween = 3;
   // Frames offered since the last check, and how many of them arrived while the interpolator was
   // still busy, which costs a generated frame
   NSUInteger _recentOffers;
-  NSUInteger _recentBusy;
+  NSUInteger _recentShownStraight;
+  NSUInteger _recentWaited;
+  NSUInteger _strugglingWindows;
+  BOOL _graceWindow;
+  uint64_t _windowProcessed;
+  uint64_t _windowMicroseconds;
+  atomic_bool _tooSlowForThree;
+  atomic_uint _framesBetweenNow;
   _Atomic NSUInteger _late;
   _Atomic NSUInteger _backoffs;
   // How long interpolations took in all, and how many took longer than a source frame
@@ -139,6 +153,7 @@ static const NSUInteger CNMostFramesBetween = 3;
   }
   _sourceFrameRate = 60;
   _framesBetween = 1;
+  atomic_store_explicit(&_framesBetweenNow, 1u, memory_order_relaxed);
   pthread_mutex_init(&_deliveryLock, NULL);
   pthread_mutex_init(&_orderLock, NULL);
   _working = dispatch_group_create();
@@ -198,7 +213,11 @@ static const NSUInteger CNMostFramesBetween = 3;
     const NSUInteger bounded = (NSUInteger)MAX(1, MIN(count, (NSInteger)CNMostFramesBetween));
     if (self->_framesBetween != bounded) {
       self->_framesBetween = bounded;
+      atomic_store_explicit(&self->_framesBetweenNow, (unsigned)bounded, memory_order_relaxed);
       [self resetSession];
+      pthread_mutex_lock(&self->_deliveryLock);
+      [self restartWindows];
+      pthread_mutex_unlock(&self->_deliveryLock);
     }
   });
 }
@@ -214,14 +233,16 @@ static const NSUInteger CNMostFramesBetween = 3;
     if (atomic_load_explicit(&self->_enabled, memory_order_relaxed) == enabled && !self->_stopped) {
       return;
     }
+    pthread_mutex_lock(&self->_deliveryLock);
+    [self restartWindows];
     atomic_store_explicit(&self->_enabled, enabled, memory_order_relaxed);
+    pthread_mutex_unlock(&self->_deliveryLock);
     self->_stopped = NO;
     [self resetSession];
     self->_declinedFormat = 0;
     [self setDeclining:NO];
     pthread_mutex_lock(&self->_deliveryLock);
-    self->_recentOffers = 0;
-    self->_recentBusy = 0;
+    [self restartWindows];
     pthread_mutex_unlock(&self->_deliveryLock);
     [self setBackingOff:NO];
   });
@@ -305,7 +326,7 @@ static const NSUInteger CNMostFramesBetween = 3;
     pthread_mutex_unlock(&_deliveryLock);
     return;
   }
-  const BOOL backingOff = [self countOffer:_busy];
+  const BOOL backingOff = [self countOffer];
   if (_busy && !_held && !backingOff && atomic_load_explicit(&_enabled, memory_order_relaxed)) {
     _held = CVPixelBufferRetain(frame);
     _heldHandler = handler;
@@ -330,6 +351,9 @@ static const NSUInteger CNMostFramesBetween = 3;
     _held = NULL;
     _heldHandler = nil;
     _delivering++;
+    if (atomic_load_explicit(&_enabled, memory_order_relaxed)) {
+      _recentShownStraight++;
+    }
     pthread_mutex_unlock(&_deliveryLock);
     atomic_fetch_add_explicit(&_bypassed, 1, memory_order_relaxed);
     if (waiting) {
@@ -597,6 +621,14 @@ static const NSUInteger CNMostFramesBetween = 3;
          atomic_load_explicit(&_backingOff, memory_order_relaxed);
 }
 
+- (BOOL)tooSlowForThree {
+  return atomic_load_explicit(&_tooSlowForThree, memory_order_relaxed);
+}
+
+- (void)clearTooSlowForThree {
+  atomic_store_explicit(&_tooSlowForThree, false, memory_order_relaxed);
+}
+
 - (void)setDeclining:(BOOL)declining {
   atomic_store_explicit(&_declining, declining, memory_order_relaxed);
   [self reportDeclining];
@@ -619,13 +651,14 @@ static const NSUInteger CNMostFramesBetween = 3;
   }
 }
 
-/// Counts a frame offered while frame generation is on, and backs off for a while when most recent
-/// frames arrived while the interpolator was still busy: their generated frames are lost, so
-/// pacing at twice the rate would only space decoded frames unevenly. Called with the delivery
-/// lock held.
+/// Counts a frame offered while frame generation is on, and backs off for a while when the
+/// interpolator cannot keep up: generated frames would come late or be lost, and pacing at the
+/// generated rate would only space decoded frames unevenly. With three frames between, it first
+/// drops to one. Called with the delivery lock held.
+
 ///
 /// - Returns: Whether the frame is passed straight on while backing off.
-- (BOOL)countOffer:(BOOL)busy {
+- (BOOL)countOffer {
   if (!atomic_load_explicit(&_enabled, memory_order_relaxed)) {
     return NO;
   }
@@ -634,8 +667,7 @@ static const NSUInteger CNMostFramesBetween = 3;
     if (now < _backingOffUntil) {
       return YES;
     }
-    _recentOffers = 0;
-    _recentBusy = 0;
+    [self restartWindows];
     atomic_store_explicit(&_backingOff, false, memory_order_relaxed);
     dispatch_async(_queue, ^{
       // The first frame generated after backing off must not blend in one from before it
@@ -647,14 +679,58 @@ static const NSUInteger CNMostFramesBetween = 3;
     });
   }
   _recentOffers++;
-  _recentBusy += busy ? 1 : 0;
+  _recentWaited += _busy ? 1 : 0;
   if (_recentOffers < CNFrameInterpolationCheckFrames) {
     return NO;
   }
-  const BOOL struggling = _recentBusy * 2 > _recentOffers;
-  _recentOffers = 0;
-  _recentBusy = 0;
-  if (!struggling) {
+  // Judged by the average interpolation, however few finished: three frames between must keep
+  // within a decoded frame's time, and stepping back allows a quarter more. A quarter of the frames
+  // shown straight away, because the interpolator had fallen behind, is struggling too; frames the
+  // network bunches only now and then are kept up with
+  const uint64_t processed =
+      atomic_load_explicit(&_processed, memory_order_relaxed) - _windowProcessed;
+  const uint64_t microseconds =
+      atomic_load_explicit(&_processedMicroseconds, memory_order_relaxed) - _windowMicroseconds;
+  const uint64_t budget = 1000000 / (uint64_t)MAX(_sourceFrameRate, 1);
+  const BOOL behind = _recentShownStraight * 4 > _recentOffers;
+  const BOOL slow = processed > 0 ? microseconds > budget * processed : behind;
+  // Over a frame's time on average while most frames wait for the interpolator, it can never catch
+  // up
+  const BOOL lagging =
+      processed > 0 && microseconds > budget * processed && _recentWaited * 2 > _recentOffers;
+  const BOOL struggling =
+      behind || lagging || (processed > 0 && microseconds * 4 > budget * 5 * processed);
+  const BOOL grace = _graceWindow;
+  [self startWindow];
+  if (grace) {
+    // The first window after a change, as a new session starts, is not judged
+    return NO;
+  }
+  // Only interpolations too slow for three frames between count toward giving them up
+  _strugglingWindows = slow ? _strugglingWindows + 1 : 0;
+  const BOOL three =
+      atomic_load_explicit(&_framesBetweenNow, memory_order_relaxed) == CNMostFramesBetween &&
+      !atomic_load_explicit(&_tooSlowForThree, memory_order_relaxed);
+  if (!struggling && !(three && slow)) {
+    return NO;
+  }
+  if (three && slow && _strugglingWindows < 2) {
+    // A moment's slowdown does not give up three frames between
+    return NO;
+  }
+  if (three && slow) {
+    _strugglingWindows = 0;
+    atomic_store_explicit(&_tooSlowForThree, true, memory_order_relaxed);
+    // Generating one frame between instead takes about half as long: the player switches to it for
+    // the rest of the stream rather than stepping back again and again
+    dispatch_async(_queue, ^{
+      [self
+          noteProblem:@"three frames between kept taking longer than a frame, so one is generated"];
+      void (^changed)(void) = self.decliningChanged;
+      if (changed) {
+        changed();
+      }
+    });
     return NO;
   }
   _backingOffUntil = now + CNFrameInterpolationBackOffSeconds;
@@ -668,6 +744,25 @@ static const NSUInteger CNMostFramesBetween = 3;
     [self reportDeclining];
   });
   return NO;
+}
+
+/// Starts counting afresh after a change, as when frame generation is turned on, a back-off ends or
+/// the frames between change: earlier windows no longer count, and the first new one is not judged.
+/// Called with the delivery lock held.
+- (void)restartWindows {
+  [self startWindow];
+  _strugglingWindows = 0;
+  _graceWindow = YES;
+}
+
+/// Starts counting a new window of offers. Called with the delivery lock held.
+- (void)startWindow {
+  _recentOffers = 0;
+  _recentShownStraight = 0;
+  _recentWaited = 0;
+  _graceWindow = NO;
+  _windowProcessed = atomic_load_explicit(&_processed, memory_order_relaxed);
+  _windowMicroseconds = atomic_load_explicit(&_processedMicroseconds, memory_order_relaxed);
 }
 
 /// Starts a session for frames like this one, unless one is running.

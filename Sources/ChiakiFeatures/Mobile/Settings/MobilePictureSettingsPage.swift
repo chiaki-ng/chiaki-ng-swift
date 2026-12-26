@@ -532,7 +532,7 @@ private struct MobilePictureDisplayGroup: View {
                 case .native:
                     .mobilePicturePresentationNative(fps: fps)
                 case .generated(let rate):
-                    .mobilePicturePresentationGenerated(fps: rate)
+                    .mobilePicturePresentationGenerated(fps: rate, factor: rate / max(fps, 1))
                 }
             }
             if let fullScreen {

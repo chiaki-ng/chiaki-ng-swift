@@ -36,7 +36,40 @@ enum FrameRateChoice: Hashable {
         case .native:
             .settingsPicturePresentationNative(fps: fps)
         case .generated(let rate):
-            .settingsPicturePresentationGenerated(fps: rate)
+            .settingsPicturePresentationGenerated(fps: rate, factor: rate / max(fps, 1))
+        }
+    }
+
+    /// The choice saved settings make on this screen.
+    ///
+    /// - Parameters:
+    ///   - presentation: Whether frames are generated.
+    ///   - generatedRate: The rate chosen for generated frames, or `nil` for the fastest.
+    ///   - fps: The stream's frame rate.
+    /// - Returns: The choice.
+    @MainActor static func chosen(
+        presentation: PresentationFrameRate,
+        generatedRate: Int?,
+        fps: Int
+    ) -> FrameRateChoice {
+        guard presentation == .generated120 else {
+            return .native
+        }
+        return .generated(DisplayRefreshRate.generatedRate(choice: generatedRate, sourceFPS: fps) ?? fps * 2)
+    }
+
+    /// Saves the choice into settings.
+    ///
+    /// - Parameters:
+    ///   - presentation: Whether frames are generated.
+    ///   - generatedRate: The rate chosen for generated frames.
+    func apply(to presentation: inout PresentationFrameRate, generatedRate: inout Int?) {
+        switch self {
+        case .native:
+            presentation = .source
+        case .generated(let rate):
+            presentation = .generated120
+            generatedRate = rate
         }
     }
 
@@ -54,23 +87,18 @@ enum FrameRateChoice: Hashable {
     ) -> Binding<FrameRateChoice> {
         Binding(
             get: {
-                guard presentation.wrappedValue == .generated120 else {
-                    return .native
-                }
-                let rate = DisplayRefreshRate.generatedRate(
-                    choice: generatedRate.wrappedValue,
-                    sourceFPS: fps
+                chosen(
+                    presentation: presentation.wrappedValue,
+                    generatedRate: generatedRate.wrappedValue,
+                    fps: fps
                 )
-                return .generated(rate ?? fps * 2)
             },
             set: { choice in
-                switch choice {
-                case .native:
-                    presentation.wrappedValue = .source
-                case .generated(let rate):
-                    presentation.wrappedValue = .generated120
-                    generatedRate.wrappedValue = rate
-                }
+                var chosenPresentation = presentation.wrappedValue
+                var chosenRate = generatedRate.wrappedValue
+                choice.apply(to: &chosenPresentation, generatedRate: &chosenRate)
+                presentation.wrappedValue = chosenPresentation
+                generatedRate.wrappedValue = chosenRate
             }
         )
     }

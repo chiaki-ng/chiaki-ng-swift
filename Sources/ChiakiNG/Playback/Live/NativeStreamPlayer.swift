@@ -32,6 +32,8 @@ final class NativeStreamPlayer: StreamPlayer {
     /// What a 30 fps stream would bring this console stream, or `nil` where the stream's frame rate cannot be
     /// chosen, as for cloud streams.
     private var thirtyFrameAdvice: ThirtyFrameAdvice?
+    /// The generated rate the player last chose, or `nil` for the fastest.
+    private var chosenGeneratedRate: Int?
     private var audio3DAvailable = false
     private var outputRoute: AudioOutputWatcher?
     #if os(iOS)
@@ -506,6 +508,12 @@ extension NativeStreamPlayer {
             displayMaximum: PlaybackWindowControl.displayMaximumFramesPerSecond
         )
         native.frameGenerationRate = rate ?? 0
+        if choice != chosenGeneratedRate {
+            // A rate the player picks is tried again, even after it proved too slow; the screen's rate changing
+            // does not count
+            chosenGeneratedRate = choice
+            native.retryChosenRate()
+        }
         native.frameGenerationEnabled = generated120 && rate != nil
         guard effectiveOutput != .disabled else {
             native.videoUpscaler = .disabled

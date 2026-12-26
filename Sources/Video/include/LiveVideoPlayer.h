@@ -152,6 +152,9 @@ typedef struct {
 /// The rate generated frames are shown at: 2, 3 or 4 times the stream's rate. Frames are not
 /// generated while it is no such multiple of the stream's rate, or 0.
 @property(nonatomic) NSInteger frameGenerationRate;
+/// Tries the chosen rate again after it proved too slow and frames were generated at half of it, as
+/// when the player chooses a rate.
+- (void)retryChosenRate;
 @property(nonatomic) BOOL frameGenerationEnabled;
 /// When decoded frames reach the screen: immediate on Mac and synced elsewhere until set. Frame
 /// generation always presents on refresh ticks.

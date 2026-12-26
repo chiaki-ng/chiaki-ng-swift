@@ -100,7 +100,7 @@ enum StreamMenuControl: Hashable {
     case streamRelaunch
     /// The toggle that keeps controllers' touchpads to clicks.
     case streamTouchpadClickOnly
-    /// The toggle that doubles the frame rate with frame generation.
+    /// The choice of the stream's own frame rate or a generated one.
     case pictureGenerated
     /// The picker for the upscaled output resolution.
     case pictureOutput
@@ -367,19 +367,18 @@ struct StreamMenuPanelContent: View {
     private var picturePanel: some View {
         StreamMenuRows {
             panelTitle(.playbackMenuPanelPicture)
-            focused(
-                Toggle(
-                    .playbackMenuPictureGenerateFrames(
-                        fps: PresentationFrameRate.generatedRate(
-                            choice: configuration.generatedFrameRate,
-                            sourceFPS: configuration.sourceFPS,
-                            displayMaximum: PlaybackWindowControl.displayMaximumFramesPerSecond
-                        ) ?? configuration.sourceFPS * 2
-                    ),
-                    isOn: generated120
+            StreamMenuDropdown(
+                title: .playbackMenuPictureFrameRate,
+                options: FrameRateChoice.choices(fps: configuration.sourceFPS),
+                optionTitle: { $0.title(fps: configuration.sourceFPS) },
+                selection: FrameRateChoice.binding(
+                    presentation: binding(\.presentationFrameRate),
+                    generatedRate: binding(\.generatedFrameRate),
+                    fps: configuration.sourceFPS
                 ),
                 target: .pictureGenerated,
-                highlight: false
+                focus: focus,
+                focused: focusedControl == .pictureGenerated
             )
             .disabled(!frameGenerationEligible)
             if !frameGenerationEligible {
@@ -559,23 +558,6 @@ struct StreamMenuPanelContent: View {
 }
 
 extension StreamMenuPanelContent {
-    private var generated120: Binding<Bool> {
-        Binding(
-            get: {
-                configuration.presentationFrameRate == .generated120
-            },
-            set: { enabled in
-                var value = configuration
-                if enabled {
-                    value.presentationFrameRate = .generated120
-                } else {
-                    value.presentationFrameRate = .source
-                }
-                configuration = value
-            }
-        )
-    }
-
     private func binding<T>(_ key: WritableKeyPath<StreamTuningConfiguration, T>) -> Binding<T> {
         Binding(
             get: {
