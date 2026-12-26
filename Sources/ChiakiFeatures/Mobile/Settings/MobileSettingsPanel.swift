@@ -23,8 +23,8 @@ struct MobileSettingsPanel: View {
     /// The window the panel is shown in, or `nil` while it is not yet known.
     let window: PlatformWindow?
 
-    /// Closes Settings.
-    let close: () -> Void
+    /// Closes Settings, given what closed it for the log.
+    let close: (String) -> Void
 
     @Environment(\.menuNavigator) private var navigator
     @Environment(\.screenLayout) private var layout
@@ -273,7 +273,9 @@ struct MobileSettingsPanel: View {
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            FocusButton(action: close) {
+            FocusButton {
+                close("its close button")
+            } label: {
                 Image(systemName: "xmark")
                     .frame(width: 24, height: 24)
             }
@@ -622,7 +624,7 @@ struct MobileSettingsPanel: View {
         } else if let page, !split {
             leave(page)
         } else {
-            close()
+            close("a back press")
         }
         return true
     }

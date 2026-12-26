@@ -49,12 +49,14 @@ private struct MobileControlsForm: View {
             if store.showsMapping {
                 mapping
             } else {
+                // The chosen player's or controller's settings, with its button mapping, follow the list it was
+                // chosen from rather than every shared setting
                 MobileSettingsForm {
                     players
                     controllers
-                    shared
-                } trailing: {
                     selection
+                } trailing: {
+                    shared
                 }
             }
         }

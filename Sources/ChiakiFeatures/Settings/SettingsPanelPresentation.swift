@@ -212,8 +212,8 @@ struct SettingsPanelPresentation: ViewModifier {
     private var presentedPanel: some View {
         GeometryReader { geometry in
             if presented, Self.showsPhoneSettings(on: layout) {
-                MobileSettingsPanel(settings: store, window: hostWindow) {
-                    setPresented(false, by: "the phone settings")
+                MobileSettingsPanel(settings: store, window: hostWindow) { cause in
+                    setPresented(false, by: "the phone settings (\(cause))")
                 }
                 .transition(reduceMotion
                     ? .opacity
