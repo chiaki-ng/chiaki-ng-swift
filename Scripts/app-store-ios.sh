@@ -42,25 +42,6 @@ trap 'rm -rf "$work_dir"' EXIT
 # The App Store refuses loose dylibs in an iOS app, so each one becomes a framework of the same name.
 "$project_dir/Tools/Packaging/frameworkify-ios.sh" "$app" "$bundle_id"
 
-# The App Store reads the iOS icon from a compiled asset catalog, not from loose files.
-icon="$(print -l "$app"/AppIcon1024x1024*.png(N) | head -1)"
-if [[ -z "$icon" ]]; then
-    echo "No 1024 pt icon in $app" >&2
-    exit 1
-fi
-catalog="$work_dir/Assets.xcassets"
-mkdir -p "$catalog/AppIcon.appiconset"
-cp "$icon" "$catalog/AppIcon.appiconset/AppIcon.png"
-print '{"info":{"author":"xcode","version":1}}' > "$catalog/Contents.json"
-print '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' \
-    > "$catalog/AppIcon.appiconset/Contents.json"
-rm -f "$app"/AppIcon*.png
-xcrun actool "$catalog" --compile "$app" --platform iphoneos --minimum-deployment-target 26.0 \
-    --target-device iphone --target-device ipad --app-icon AppIcon \
-    --output-partial-info-plist "$work_dir/icons.plist" --output-format human-readable-text > "$work_dir/actool.log"
-/usr/libexec/PlistBuddy -c 'Delete :CFBundleIcons' -c 'Delete :CFBundleIcons~ipad' "$app/Info.plist"
-/usr/libexec/PlistBuddy -c "Merge $work_dir/icons.plist" "$app/Info.plist"
-
 # App Store Connect checks the SDK and Xcode an app was built with.
 sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
 sdk_build="$(xcrun --sdk iphoneos --show-sdk-build-version)"

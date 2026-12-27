@@ -67,7 +67,6 @@ cat > "$app_dir/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>BUNDLE_ID</string>
 <key>CFBundleExecutable</key><string>ChiakiNG</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>VERSION_SET_BELOW</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -102,15 +101,8 @@ localizations=("$app_dir"/Contents/Resources/ChiakiNG_ChiakiFeatures.bundle/Cont
 for localization in "${localizations[@]}"; do
     /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations: string $localization" "$app_dir/Contents/Info.plist"
 done
-icon_source="$project_dir/Assets/Images/Branding/chiaking-color.png"
-icon_dir="$project_dir/.build/app-icon/${version_tag:-untagged}"
-icon_cache="$icon_dir/AppIcon.icns"
-if [[ ! -f "$icon_cache" || "$icon_source" -nt "$icon_cache" || "$project_dir/Tools/Packaging/app-icon.swift" -nt "$icon_cache" ]]; then
-    rm -rf "$icon_dir"
-    swift "$project_dir/Tools/Packaging/app-icon.swift" "$icon_source" "$icon_dir/AppIcon.iconset" ${version_tag:+"$version_tag"}
-    iconutil -c icns "$icon_dir/AppIcon.iconset" -o "$icon_cache"
-fi
-cp "$icon_cache" "$app_dir/Contents/Resources/AppIcon.icns"
+"$project_dir/Tools/Packaging/compile-app-icon.sh" macosx "$app_dir/Contents/Resources" "$app_dir/Contents/Info.plist" \
+    ${version_tag:+"$version_tag"}
 build_counter="$project_dir/.build/build-number"
 build_number=1
 if [[ -f "$build_counter" ]]; then

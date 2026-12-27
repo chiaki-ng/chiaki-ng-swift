@@ -61,13 +61,6 @@ cp "$bin_dir/ChiakiNG" "$app_dir/ChiakiNG"
 # iOS 26 SDK (an iPhone Duo then keeps it in a window on the inner display). Record the real SDK version.
 xcrun vtool -set-build-version "$build_platform" 26.0 "$(xcrun --sdk "$sdk_name" --show-sdk-version)" -replace \
     -output "$app_dir/ChiakiNG" "$app_dir/ChiakiNG"
-icon_source="$project_dir/Assets/Images/Branding/chiaking-color.png"
-icon_dir="$project_dir/.build/$platform/app-icon/${version_tag:-untagged}"
-if [[ ! -d "$icon_dir" || "$icon_source" -nt "$icon_dir" || "$project_dir/Tools/Packaging/app-icon.swift" -nt "$icon_dir" ]]; then
-    rm -rf "$icon_dir"
-    swift "$project_dir/Tools/Packaging/app-icon.swift" --ios "$icon_source" "$icon_dir" ${version_tag:+"$version_tag"}
-fi
-cp "$icon_dir"/AppIcon*.png "$app_dir/"
 cp "$project_dir/Tools/Packaging/PrivacyInfo.xcprivacy" "$app_dir/"
 for resource_bundle in "$bin_dir"/*.bundle; do
     ditto "$resource_bundle" "$app_dir/$(basename "$resource_bundle")"
@@ -88,10 +81,6 @@ cat > "$app_dir/Info.plist" <<'PLIST'
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UILaunchScreen</key><dict/>
 <key>CADisableMinimumFrameDurationOnPhone</key><true/>
-<key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>
-<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array></dict></dict>
-<key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict>
-<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array></dict></dict>
 <key>UIApplicationSceneManifest</key><dict>
 <key>UIApplicationSupportsMultipleScenes</key><false/>
 </dict>
@@ -142,6 +131,7 @@ localizations=("$app_dir"/ChiakiNG_ChiakiFeatures.bundle/*.lproj(N:t:r))
 for localization in "${localizations[@]}"; do
     /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations: string $localization" "$app_dir/Info.plist"
 done
+"$project_dir/Tools/Packaging/compile-app-icon.sh" "$sdk_name" "$app_dir" "$app_dir/Info.plist" ${version_tag:+"$version_tag"}
 if [[ "${CHIAKI_KAKUSAN:-0}" == 0 ]]; then
     /usr/libexec/PlistBuddy -c "Delete :UTExportedTypeDeclarations" -c "Delete :CFBundleDocumentTypes" \
         "$app_dir/Info.plist"
