@@ -26,7 +26,9 @@ struct LibraryHeaderBar: View {
     @State private var headerMaxX: CGFloat?
 
     var body: some View {
-        AutoHidingLibraryBar {
+        // The notifications panel hangs from the bar, and touches inside it never reach the bar, so the bar is
+        // held open while the panel is: hiding it closed the panel within seconds of touch use
+        AutoHidingLibraryBar(held: store.alerts.panel == .open) {
             CompactLibraryBar(trailingReserve: trailingReserve) {
                 if KakusanBuild.included {
                     barButton(
@@ -261,7 +263,7 @@ private struct AccountMenu: View {
 /// Shows the library bar and slides it away after a quiet spell, leaving a grab handle that brings it back.
 ///
 /// Touching the bar restarts the countdown; the bar stays pinned while a controller drives the app, the
-/// account controls are expanded or automatic hiding is turned off.
+/// account controls are expanded, something that hangs from the bar is open or automatic hiding is turned off.
 private struct AutoHidingLibraryBar<Bar: View>: View {
     /// Whether the bar is on screen or collapsed to its handle.
     enum Presence: Hashable {
@@ -286,6 +288,8 @@ private struct AutoHidingLibraryBar<Bar: View>: View {
         .seconds(6)
     }
 
+    /// Whether something that hangs from the bar, such as the notifications panel, is open.
+    let held: Bool
     /// The bar content that is shown and hidden.
     @ViewBuilder let bar: Bar
     @State private var presence = Presence.shown
@@ -298,7 +302,7 @@ private struct AutoHidingLibraryBar<Bar: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var pinned: Bool {
-        inputMode == .controller || expanded || !hidesAutomatically
+        inputMode == .controller || expanded || held || !hidesAutomatically
     }
 
     var body: some View {
