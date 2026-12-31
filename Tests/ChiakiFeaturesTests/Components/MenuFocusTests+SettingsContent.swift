@@ -36,7 +36,7 @@ extension MenuFocusTests {
         #expect(harness.focusedView === speed && store.playStationAccessibility.draft.screenReaderSpeed == 5)
     }
 
-    @Test func accessibilityTabReachesChoicesAndReturnsFocusOnBack() async {
+    @Test(.enabled(if: CloudBuild.included, "cloud pages only show in a cloud build")) func accessibilityTabReachesChoicesAndReturnsFocusOnBack() async {
         let store = FeatureFocusStores.settingsStore(tab: .accessibility)
         let harness = MenuFocusHarness(width: 1000, height: 750) { window in
             MenuFocusHostingView(rootView: SettingsView(
@@ -170,7 +170,7 @@ extension MenuFocusTests {
         #expect(store.network.subnetsRejected)
     }
 
-    @Test func pictureServiceSegmentsMoveIndividuallyAndKeepFocusAtEdges() async {
+    @Test(.enabled(if: CloudBuild.included, "cloud pages only show in a cloud build")) func pictureServiceSegmentsMoveIndividuallyAndKeepFocusAtEdges() async {
         let store = FeatureFocusStores.settingsStore(tab: .picture)
         let harness = MenuFocusHarness(width: 1000, height: 800) { window in
             MenuFocusHostingView(rootView: SettingsView(
@@ -200,7 +200,7 @@ extension MenuFocusTests {
         #expect(!store.cloudPicture.picture.draft.psNowAutomaticBitrate)
     }
 
-    @Test func pictureSettingsKeepsFocusAcrossStreamAndServiceChoices() async {
+    @Test(.enabled(if: CloudBuild.included, "cloud pages only show in a cloud build")) func pictureSettingsKeepsFocusAcrossStreamAndServiceChoices() async {
         let store = FeatureFocusStores.settingsStore(tab: .picture)
         let harness = MenuFocusHarness(width: 1000, height: 800) { window in
             MenuFocusHostingView(rootView: SettingsView(
@@ -235,7 +235,7 @@ extension MenuFocusTests {
         #expect(store.cloudPicture.picture.draft.psNowBitrateMbps == bitrate)
     }
 
-    @Test func cloudPictureHDRToggleIsReachableBelowAutomaticBitrate() async {
+    @Test(.enabled(if: CloudBuild.included, "cloud pages only show in a cloud build")) func cloudPictureHDRToggleIsReachableBelowAutomaticBitrate() async {
         let store = FeatureFocusStores.settingsStore(tab: .picture)
         let harness = MenuFocusHarness(width: 1000, height: 800) { window in
             MenuFocusHostingView(rootView: SettingsView(
@@ -491,7 +491,10 @@ extension MenuFocusTests {
         await harness.pause(200)
         #expect(store.picture.isEditable)
         #expect(store.picture.draft.localPS5HDR)
-        await harness.send([.down, .down, .down, .down, .down])
+        // The Console and Cloud segments, a stop above the stream choices, only show in a cloud build
+        await harness.send(CloudBuild.included
+            ? [.down, .down, .down, .down, .down]
+            : [.down, .down, .down, .down])
         let codec = window.firstResponder
         let codecFrame = harness.focusedFrame.integral
         await harness.send(.down)
@@ -539,7 +542,8 @@ extension MenuFocusTests {
             }
             previous = window.firstResponder
         }
-        await harness.send([.up, .up, .up, .up, .up, .up, .up])
+        // V-Sync sits below Full screen, and Frame delivery, disabled while V-Sync is off, is passed over
+        await harness.send([.up, .up, .up, .up, .up, .up, .up, .up])
         let toggle = window.firstResponder
         await harness.send(.confirm)
         await harness.pause(150)
@@ -551,6 +555,6 @@ extension MenuFocusTests {
         #expect(window.firstResponder === toggle)
         await harness.send(.confirm)
         await harness.pause(150)
-        #expect(!store.picture.draft.fullScreenStreams)
+        #expect(store.picture.draft.fullScreenStreams)
     }
 }

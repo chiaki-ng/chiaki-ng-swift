@@ -49,11 +49,15 @@ extension MenuFocusTests {
         let stop = harness.focusedFrame
         #expect(stop.width < 70, "\(stop)")
         #expect(stop.height >= 44, "\(stop)")
+        // The Cloud section only shows in a cloud build
+        let below: ConsoleLibraryFocus = .librarySection(CloudBuild.included
+            ? .cloud
+            : .trophies)
         await harness.send(.down)
         await waitUntil(harness, attempts: 10) {
-            store.heldFocus == .librarySection(.cloud)
+            store.heldFocus == below
         }
-        #expect(store.heldFocus == .librarySection(.cloud))
+        #expect(store.heldFocus == below)
         #expect(harness.focusedFrame.width < 70, "\(harness.focusedFrame)")
         await harness.send(.right)
         await waitUntil(harness, attempts: 10) {

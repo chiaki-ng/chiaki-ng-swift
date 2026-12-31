@@ -868,7 +868,7 @@ extension MenuFocusTests {
         return (store, harness)
     }
 
-    @Test(arguments: LibrarySection.allCases)
+    @Test(arguments: shownLibrarySections)
     func triangleMovesFromTheContentToTheMenu(section: LibrarySection) async throws {
         let quits = LockIsolated(0)
         let (_, harness) = try menuLibrary(section: section, quits: quits, addConsoles: LockIsolated(0))
@@ -877,8 +877,8 @@ extension MenuFocusTests {
         }
         await harness.open()
         await harness.pause(400)
-        let sectionsBelow = LibrarySection.allCases
-            .count - 1 - (LibrarySection.allCases.firstIndex(of: section) ?? 0)
+        let sectionsBelow = shownLibrarySections
+            .count - 1 - (shownLibrarySections.firstIndex(of: section) ?? 0)
         await harness.send([.focusToolbar] + Array(repeating: .down, count: sectionsBelow + 5) + [.confirm])
         await harness.pause(100)
         #expect(quits.value == 1)
@@ -901,7 +901,7 @@ extension MenuFocusTests {
         #expect(addConsoles.value == 1)
     }
 
-    @Test func triangleReturnsFromTheMenuToTheCloudGameItLeft() async throws {
+    @Test(.enabled(if: CloudBuild.included, "cloud pages only show in a cloud build")) func triangleReturnsFromTheMenuToTheCloudGameItLeft() async throws {
         let (store, harness) = try menuLibrary(
             section: .cloud,
             quits: LockIsolated(0),
@@ -917,7 +917,7 @@ extension MenuFocusTests {
         #expect(store.cloudLibrary.selectedGame?.id == "second")
     }
 
-    @Test(arguments: LibrarySection.allCases)
+    @Test(arguments: shownLibrarySections)
     func theStreamMenuButtonsMoveBetweenTheContentAndTheMenuOutsideAStream(
         section: LibrarySection
     ) async throws {
@@ -929,8 +929,8 @@ extension MenuFocusTests {
         await harness.open()
         await harness.pause(400)
         let content = harness.focusedFrame.integral
-        let sectionsBelow = LibrarySection.allCases
-            .count - 1 - (LibrarySection.allCases.firstIndex(of: section) ?? 0)
+        let sectionsBelow = shownLibrarySections
+            .count - 1 - (shownLibrarySections.firstIndex(of: section) ?? 0)
         await harness.send(.streamMenu)
         #expect(harness.focusedFrame.integral != content)
         await harness.send(.streamMenu)
@@ -1003,4 +1003,9 @@ extension MenuFocusTests {
         await harness.pause(250)
         #expect(log.visible)
     }
+}
+
+/// The library sections this build shows: the Cloud section only shows in a cloud build.
+private let shownLibrarySections = LibrarySection.allCases.filter {
+    $0 != .cloud || CloudBuild.included
 }

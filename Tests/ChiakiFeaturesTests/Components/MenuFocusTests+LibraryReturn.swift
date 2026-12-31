@@ -10,7 +10,7 @@ import SwiftUI
 import Testing
 
 extension MenuFocusTests {
-    @Test func theCloudLibraryComesBackOnTheGameThatHadFocusAfterAStreamCoveredIt() async throws {
+    @Test(.enabled(if: CloudBuild.included, "cloud pages only show in a cloud build")) func theCloudLibraryComesBackOnTheGameThatHadFocusAfterAStreamCoveredIt() async throws {
         let snapshot = try CloudLibrarySnapshot.decode(Data("""
         {"schemaVersion":11,"nativeMode":true,"settledLocale":"en-GB","resolvedStoreLang":"en",
         "games":[

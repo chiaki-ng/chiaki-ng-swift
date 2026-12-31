@@ -75,7 +75,8 @@ extension MenuFocusTests {
         await harness.pause(450)
         await harness.send([.right, .right, .right, .up])
         await harness.pause(300)
-        await harness.send([.up, .up, .up])
+        // Entered on the last control, Touchpad click only, so a fourth stop up reaches the launch choice
+        await harness.send([.up, .up, .up, .up])
         await harness.send(.right)
         await harness.pause(150)
         #expect(store.draft.launch.height == 1440)
@@ -116,7 +117,8 @@ extension MenuFocusTests {
         await harness.pause(450)
         await harness.send([.right, .right, .right, .up])
         await harness.pause(300)
-        await harness.send([.up, .up, .up])
+        // Entered on the last control, Touchpad click only, so a fourth stop up reaches the launch choice
+        await harness.send([.up, .up, .up, .up])
         await harness.send(.right)
         await harness.pause(150)
         #expect(store.draft.launch.frameRate == 30)

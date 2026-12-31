@@ -434,18 +434,20 @@ extension StreamMenuOverlay {
         return max(120, overlayHeight - layout.topChromeInset - bottomMargin - dock - padding - 16)
     }
 
+    /// The panel in one scroll view, which scrolls only when the panel is taller than its room. Choosing between
+    /// a plain copy and a scrolled one, as ViewThatFits does, built the controls again whenever a panel grew past
+    /// its room or shrank back: focus was lost on a short screen when a choice added rows, and a panel's own views
+    /// were told they had gone, which closed the voice chat invite picker as soon as it opened.
     private var fittedPanelContent: some View {
-        ViewThatFits(in: .vertical) {
-            // At its own height, so a short panel stays short under a height limit rather than filling it
-            panelContent
-                .fixedSize(horizontal: false, vertical: true)
+        // At its own height, so a short panel stays short under a height limit rather than filling it
+        ContentHeight {
             ScrollView(.vertical) {
                 panelContent
                     .padding(Self.focusGrowthRoom)
             }
-            .padding(-Self.focusGrowthRoom)
             .scrollBounceBehavior(.basedOnSize)
         }
+        .padding(-Self.focusGrowthRoom)
         .dynamicTypeSize(panelTypeSizes)
     }
 
@@ -1017,6 +1019,24 @@ struct StreamBrightnessMeasureCard: View {
 
 /// Offers its content no more than a height, keeping the content's own height when it is shorter, so a short
 /// panel stays short while a tall one is told to scroll.
+/// Gives a scroll view no more height than its content takes, worked out in the same layout pass, so a short
+/// panel never shows at the height offered first.
+private struct ContentHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let scroll = subviews.first else {
+            return .zero
+        }
+        // Asked for no height, a scroll view gives its content's height
+        let content = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        let height = proposal.height.map { min($0, content) } ?? content
+        return scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 private struct CappedHeight: Layout {
     /// The most height offered.
     let cap: CGFloat

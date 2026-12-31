@@ -27,13 +27,18 @@ extension MenuFocusTests {
             store.heldFocus == .addConsole
         }
         #expect(store.heldFocus == .addConsole)
+        // The Cloud section only shows in a cloud build
+        let cloud: [(MenuCommand, ConsoleLibraryFocus?)] = CloudBuild.included
+            ? [(.down, .librarySection(.cloud))]
+            : []
+        let below: LibrarySection = CloudBuild.included
+            ? .cloud
+            : .trophies
         let sections: [(MenuCommand, ConsoleLibraryFocus?)] = [
             (.left, .librarySection(.consoles)),
             (.left, .librarySection(.consoles)),
-            (.up, .librarySection(.consoles)),
-            (.down, .librarySection(.cloud)),
-            (.down, .librarySection(.trophies))
-        ]
+            (.up, .librarySection(.consoles))
+        ] + cloud + [(.down, .librarySection(.trophies))]
         let join: [(MenuCommand, ConsoleLibraryFocus?)] = KakusanBuild.included
             ? [(.down, .joinGame)]
             : []
@@ -46,7 +51,7 @@ extension MenuFocusTests {
             (.up, .profile),
             (.right, .addConsole),
             (.left, .librarySection(.consoles)),
-            (.down, .librarySection(.cloud))
+            (.down, .librarySection(below))
         ]
         for (command, expected) in steps {
             await harness.send(command)
@@ -57,9 +62,9 @@ extension MenuFocusTests {
         }
         await harness.send(.confirm)
         await waitUntil(harness) {
-            store.section == .cloud
+            store.section == below
         }
-        #expect(store.section == .cloud)
+        #expect(store.section == below)
     }
 
     @Test func sideRailOnlySpansItsControls() async {
@@ -71,7 +76,10 @@ extension MenuFocusTests {
         await waitUntil(harness) {
             store.heldFocus == .addConsole
         }
-        await harness.send([.left, .down, .down, .down])
+        await harness.send([.left, .down, .down])
+        if CloudBuild.included {
+            await harness.send(.down)
+        }
         if KakusanBuild.included {
             await harness.send(.down)
         }
