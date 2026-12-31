@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import PlatformUI
 import SwiftUI
@@ -27,9 +28,11 @@ public struct ControllerKeyboardPresentation: ViewModifier {
     private let presentationRequest: Int
     private let presentationWindow: PlatformWindow?
     private let typesOnTap: Bool
+    private let focusRing: FocusHighlightShape?
     private let onDismiss: ((Bool) -> Void)?
     @Environment(\.menuNavigator) private var navigator
     @Environment(\.touchKeyboard) private var touchKeyboard
+    @Environment(\.inputMode) private var inputMode
     @State private var session: ControllerKeyboardSession?
     @State private var presentationID = UUID()
     @State private var activation = Activation()
@@ -47,6 +50,8 @@ public struct ControllerKeyboardPresentation: ViewModifier {
     ///   - presentationWindow: The window to present over for a request, the key window when `nil`.
     ///   - typesOnTap: Whether a tap opens the touch keyboard on iOS, as for a field; `false` for a control
     ///     whose own tap does something else and which opens the keyboard only by request.
+    ///   - focusRing: The shape of the ring drawn around the field while the controller has it on iPhone and iPad,
+    ///     for a field that shows its focus no other way; `nil` draws none. A Mac draws its own.
     ///   - onDismiss: Decides where focus goes when the keyboard closes; receives whether Done was chosen.
     public init(
         title: LocalizedStringResource,
@@ -58,6 +63,7 @@ public struct ControllerKeyboardPresentation: ViewModifier {
         presentationRequest: Int,
         presentationWindow: PlatformWindow?,
         typesOnTap: Bool = true,
+        focusRing: FocusHighlightShape? = nil,
         onDismiss: ((Bool) -> Void)?
     ) {
         self.title = title
@@ -69,6 +75,7 @@ public struct ControllerKeyboardPresentation: ViewModifier {
         self.presentationRequest = presentationRequest
         self.presentationWindow = presentationWindow
         self.typesOnTap = typesOnTap
+        self.focusRing = focusRing
         self.onDismiss = onDismiss
     }
 
@@ -80,6 +87,15 @@ public struct ControllerKeyboardPresentation: ViewModifier {
         activation.accepts = accepts
         return content
         #if os(iOS)
+            // A Mac draws the ring around the focused field natively; iOS draws none, so a field that shows its
+            // focus no other way asks for one here, in its own shape
+            .overlay {
+                if let focusRing, inputMode.shows(isFocused) {
+                    focusRing.shape
+                        .stroke(Palette.accent.opacity(0.9), lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if typesOnTap, let touchKeyboard, navigator?.inputMode.mode != .controller {
                     Color.clear
@@ -195,6 +211,8 @@ extension View {
     ///   - presentationWindow: The window to present over for a request, the key window when `nil`.
     ///   - typesOnTap: Whether a tap opens the touch keyboard on iOS, as for a field; `false` for a control
     ///     whose own tap does something else and which opens the keyboard only by request.
+    ///   - focusRing: The shape of the ring drawn around the field while the controller has it on iPhone and iPad,
+    ///     for a field that shows its focus no other way; `nil` draws none. A Mac draws its own.
     ///   - onDismiss: Decides where focus goes when the keyboard closes; receives whether Done was chosen.
     /// - Returns: The field with ``ControllerKeyboardPresentation`` applied.
     public func controllerKeyboard(
@@ -207,6 +225,7 @@ extension View {
         presentationRequest: Int = 0,
         presentationWindow: PlatformWindow? = nil,
         typesOnTap: Bool = true,
+        focusRing: FocusHighlightShape? = nil,
         onDismiss: ((Bool) -> Void)? = nil
     ) -> some View {
         modifier(ControllerKeyboardPresentation(
@@ -219,6 +238,7 @@ extension View {
             presentationRequest: presentationRequest,
             presentationWindow: presentationWindow,
             typesOnTap: typesOnTap,
+            focusRing: focusRing,
             onDismiss: onDismiss
         ))
     }

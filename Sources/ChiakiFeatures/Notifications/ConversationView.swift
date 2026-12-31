@@ -303,7 +303,8 @@ struct ConversationView: View {
                 .controllerKeyboard(
                     title: .notificationsConversationMessageKeyboard(name: store.title),
                     text: draft,
-                    isFocused: focus == .field
+                    isFocused: focus == .field,
+                    focusRing: .roundedRectangle(12)
                 )
                 .onMenuKeyPress(keys: [.upArrow, .downArrow], phases: .down) { press in
                     move(from: .field, press.key == .upArrow
