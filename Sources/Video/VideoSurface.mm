@@ -580,16 +580,17 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
       [self->_refreshRateHint addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     }
     // As fast as the screen goes, so a frame drawn on arrival waits as little as it can for a
-    // refresh. Allowed any slower rate, the system mostly chose 60 Hz on a 120 Hz iPhone for a
-    // 30 fps stream, so the request is exact; the system can still hold it slower, as in Low Power
-    // Mode.
+    // refresh, and never slower than 60, where that wait grows long. The system can hold the screen
+    // at 60 Hz while it still reports its fastest, as with Limit Frame Rate on or once the device
+    // warms, so the request is left open down to 60: asked for exactly 120 with Limit Frame Rate
+    // on, the system refreshed the picture at 30 Hz.
     const NSInteger screenFastest = self.window.screen.maximumFramesPerSecond;
     // The screen's own fastest, or at least the stream's rate before the screen is known; never
     // more than the screen goes
     const float fastest =
         screenFastest > 0 ? static_cast<float>(screenFastest) : std::max(rate, 120.0f);
     self->_refreshRateHint.preferredFrameRateRange =
-        CAFrameRateRangeMake(fastest, fastest, fastest);
+        CAFrameRateRangeMake(std::min(60.0f, fastest), fastest, fastest);
   });
 #endif
 }
@@ -640,7 +641,7 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
   });
 }
 
-/// Frames drawn on arrival on the Mac get a spare drawable. A drawable shown with V-Sync stays on
+/// Frames drawn on arrival get a spare drawable. A drawable shown with V-Sync stays on
 /// the screen until the next one replaces it at a refresh, and without V-Sync the system holds one
 /// until its next refresh whenever it composites the window. With two, one on the screen and one
 /// waiting for the refresh, a frame arriving meanwhile waits for a refresh to free one. On a 60 Hz
@@ -651,22 +652,24 @@ using TextureCache = Owned<CVMetalTextureCacheRef>;
 /// costs time instead: the system shows the window's frames in order, so a spare lets a second
 /// finished frame wait behind the first, and at 60 Hz every frame reached the screen about 25 ms
 /// later, with none replaced on two. Full screen keeps it, since a 30 fps game's new pictures and
-/// their repeats arrive close together and two then left frames waiting and replaced. Paced to the
-/// display link one drawable is asked for per refresh, so two do. Only on the render queue, where
-/// drawables are asked for, or before any are.
+/// their repeats arrive close together and two then left frames waiting and replaced. An iPhone at
+/// 60 Hz, which shows every frame with V-Sync, waited about 24 ms for a drawable with two and
+/// showed only every other frame of a 60 fps stream; with a spare it showed every one, about 30 ms
+/// sooner, and at 120 Hz the spare cost nothing. Paced to the display link one drawable is asked
+/// for per refresh, so two do, and on an iPhone at 60 Hz a spare there added about a refresh. Only
+/// on the render queue, where drawables are asked for, or before any are.
 - (void)matchDrawablesToMode {
   NSUInteger drawables = 2;
-#if TARGET_OS_OSX
   {
     const std::lock_guard lock(_lock);
     const auto mode = _presentationMode.load(std::memory_order_relaxed);
+    // A window is only ever without V-Sync on the Mac
     const BOOL windowedWithoutSync =
         mode == CNPresentationModeImmediate && _windowed.load(std::memory_order_relaxed);
     if (mode != CNPresentationModePaced && _displayLink == nil && !windowedWithoutSync) {
       drawables = 3;
     }
   }
-#endif
   if (_metal.maximumDrawableCount != drawables) {
     _metal.maximumDrawableCount = drawables;
   }
