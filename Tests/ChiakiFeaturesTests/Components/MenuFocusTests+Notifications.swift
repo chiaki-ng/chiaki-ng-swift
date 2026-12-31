@@ -1059,6 +1059,34 @@ extension MenuFocusTests {
         }
         #expect(script.members.value == ["42": true])
     }
+
+    /// On a screen as short as an iPhone held sideways, the panel scrolls, and a member's Mute above the voice
+    /// chat's own controls is still reached and pressed.
+    @Test func aMemberOfAStartedPartyIsMutedWithTheControllerOnAShortScreen() async {
+        let script = MutedMembers([guest("42", "Host"), guest("43", "Guest")])
+        let store = memberMutePanel(script, invited: false)
+        let harness = MenuFocusHarness(width: 600, height: 380) { _ in
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+            })
+        }
+        defer {
+            _ = testNavigator.inputMode.pointerAction()
+            harness.close()
+        }
+        await joinLive(harness, store, downs: 2)
+        #expect(store.voice.phase.party == .new)
+        await harness.send([.up, .up, .confirm])
+        await waitUntil(harness) {
+            script.members.value == ["42": true]
+        }
+        #expect(script.members.value == ["42": true])
+        await harness.pause(200)
+        await harness.send([.down, .confirm])
+        await waitUntil(harness) {
+            script.members.value == ["42": true, "43": true]
+        }
+        #expect(script.members.value == ["42": true, "43": true])
+    }
 }
 
 @MainActor private func libraryWithAPartyInvitation(

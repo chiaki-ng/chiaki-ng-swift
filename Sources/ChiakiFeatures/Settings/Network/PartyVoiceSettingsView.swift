@@ -22,7 +22,7 @@ public struct PartyVoiceSettingsView: View {
             Toggle(.settingsNetworkPartyVoiceHideAddress, isOn: $store.draft.hidesIPAddress)
                 .accessibilityIdentifier("network-party-voice-hide-ip")
                 .disabled(!store.isEditable)
-            Text(.settingsNetworkPartyVoiceHideAddressDetail)
+            Text(DeviceWording.hideAddressDetail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             SettingsPersistenceBanner(store.setting, subject: .settingsNetworkPartyVoiceSubject) {

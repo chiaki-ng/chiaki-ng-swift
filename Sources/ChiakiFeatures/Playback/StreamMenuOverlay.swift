@@ -1019,24 +1019,6 @@ struct StreamBrightnessMeasureCard: View {
 
 /// Offers its content no more than a height, keeping the content's own height when it is shorter, so a short
 /// panel stays short while a tall one is told to scroll.
-/// Gives a scroll view no more height than its content takes, worked out in the same layout pass, so a short
-/// panel never shows at the height offered first.
-private struct ContentHeight: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let scroll = subviews.first else {
-            return .zero
-        }
-        // Asked for no height, a scroll view gives its content's height
-        let content = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
-        let height = proposal.height.map { min($0, content) } ?? content
-        return scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
 private struct CappedHeight: Layout {
     /// The most height offered.
     let cap: CGFloat

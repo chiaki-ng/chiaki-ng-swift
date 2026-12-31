@@ -271,7 +271,7 @@ struct StreamMenuVoiceChatControls: View {
                         consoles: voiceChat.consoles
                     )
                     : nil)
-                ?? .playbackVoiceChatMoveNote(console: console.name))
+                ?? DeviceWording.voiceMoveNote(console: console.name))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

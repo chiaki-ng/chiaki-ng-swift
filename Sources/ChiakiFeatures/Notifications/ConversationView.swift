@@ -39,6 +39,9 @@ struct ConversationView: View {
 
     /// The tallest the message list grows before it scrolls.
     static let listHeight: CGFloat = 320
+    /// The shortest the message list gets when the panel has little room, as on an iPhone held sideways: the list
+    /// gives up its height first, so the name above it and the reply box below it stay in view.
+    static let shortestList: CGFloat = 80
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -187,7 +190,7 @@ struct ConversationView: View {
                 .padding(6)
             }
             .selfManagedFocusScrolling()
-            .frame(height: Self.listHeight)
+            .frame(minHeight: Self.shortestList, idealHeight: Self.listHeight, maxHeight: Self.listHeight)
             .onAppear {
                 proxy.scrollTo(store.messages.last?.id, anchor: .bottom)
             }

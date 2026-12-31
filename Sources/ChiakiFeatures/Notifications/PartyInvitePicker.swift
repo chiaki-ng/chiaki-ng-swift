@@ -36,6 +36,9 @@ struct PartyInvitePicker: View {
 
     /// The tallest the friends list grows before it scrolls.
     static let listHeight: CGFloat = 360
+    /// The shortest the friends list gets when the panel has little room, as on an iPhone held sideways: the list
+    /// gives up its height first, so the controls around it stay in view.
+    static let shortestList: CGFloat = 80
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -134,7 +137,11 @@ struct PartyInvitePicker: View {
                     }
                 }
                 .selfManagedFocusScrolling()
-                .frame(height: min(listContentHeight, Self.listHeight))
+                .frame(
+                    minHeight: min(listContentHeight, Self.shortestList),
+                    idealHeight: min(listContentHeight, Self.listHeight),
+                    maxHeight: min(listContentHeight, Self.listHeight)
+                )
                 .onChange(of: focus) { _, focused in
                     guard case .friend(let id) = focused else {
                         return

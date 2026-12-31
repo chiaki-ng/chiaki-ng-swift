@@ -31,6 +31,8 @@ struct PSNAlertsPanel: View {
         case conversations
         /// The Refresh button.
         case refresh
+        /// The Close button, on an iPhone or iPad, where a popover has no other control that closes it.
+        case close
         /// The Clear all button.
         case clearAll
         /// The Mute or Unmute button of the entry with this id.
@@ -85,8 +87,10 @@ struct PSNAlertsPanel: View {
     @State private var returnFocus: Focus?
     @State private var voiceHandoff: Focus?
 
-    /// The tallest the list grows before it scrolls.
+    /// The tallest the list grows before it scrolls, on a Mac: on an iPhone or iPad the list scrolls with the page.
     static let listLimit: CGFloat = 360
+    /// Room around the page inside its scroll view, so a focused control's border is not cut off at the edges.
+    static let focusRoom: CGFloat = 8
 
     /// The scroll id of the voice chat's Mute and Leave row.
     static let voiceControlsID = "voice-controls"
@@ -164,7 +168,20 @@ struct PSNAlertsPanel: View {
         }
     }
 
+    /// The panel's own page, in one scroll view that scrolls only when the page is taller than its room, as it is
+    /// on an iPhone held sideways once a party shows.
     private var alerts: some View {
+        ContentHeight {
+            ScrollView(.vertical) {
+                alertsPage
+                    .padding(Self.focusRoom)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(-Self.focusRoom)
+    }
+
+    private var alertsPage: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
             conversationsButton
@@ -440,7 +457,7 @@ struct PSNAlertsPanel: View {
         }
         return [[.refresh] + (store.items.isEmpty
                 ? []
-                : [.clearAll]), [.conversations]] + ownPartyRows + entries + [[.invitations], [.messages]]
+                : [.clearAll]) + Self.closeStops, [.conversations]] + ownPartyRows + entries + [[.invitations], [.messages]]
             + store.muted
             .map {
                 [.unmute($0)]
@@ -603,7 +620,27 @@ struct PSNAlertsPanel: View {
                 }
                 .focusBorderShape(.capsule)
             }
+            #if os(iOS)
+                stopButton(.close, action: close) {
+                    Label(.commonClose, systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                        .font(.callout.weight(.semibold))
+                        .frame(width: 22, height: 22)
+                }
+                .focusBorderShape(.circle)
+                .accessibilityLabel(.commonClose)
+            #endif
         }
+    }
+
+    /// The header's Close stop: on an iPhone or iPad only, as a Mac closes the panel with a click outside it or
+    /// Escape, and the touch screen has no such key.
+    static var closeStops: [Focus] {
+        #if os(iOS)
+            [.close]
+        #else
+            []
+        #endif
     }
 
     private var conversationsButton: some View {
@@ -631,20 +668,16 @@ struct PSNAlertsPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             let muteEntries = Set(Self.muteEntries(in: store.items))
+            #if os(macOS)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(store.items) { item in
-                            row(item, mutes: muteEntries.contains(item.id))
-                                .id(item.id)
+                    entryRows(mutes: muteEntries)
+                        .padding(6)
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: { height in
+                            listHeight = height
                         }
-                    }
-                    .padding(6)
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: { height in
-                        listHeight = height
-                    }
                 }
                 .selfManagedFocusScrolling()
                 .frame(height: min(listHeight, Self.listLimit))
@@ -676,6 +709,19 @@ struct PSNAlertsPanel: View {
                             proxy.scrollTo(target)
                         }
                 }
+            }
+            #else
+            // The page's own scroll view shows the focused row, as it does every other control
+            entryRows(mutes: muteEntries)
+            #endif
+        }
+    }
+
+    private func entryRows(mutes muteEntries: Set<String>) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(store.items) { item in
+                row(item, mutes: muteEntries.contains(item.id))
+                    .id(item.id)
             }
         }
     }
@@ -797,7 +843,7 @@ struct PSNAlertsPanel: View {
                     voiceHandoff = .voiceMute
                     store.send(.joinVoice(session))
                 } label: {
-                    Label(.notificationsVoiceJoinOnMac, systemImage: "headphones")
+                    Label(DeviceWording.joinVoice, systemImage: "headphones")
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                 }
@@ -835,7 +881,7 @@ struct PSNAlertsPanel: View {
                             .lineLimit(1)
                     }
                     .focusBorderShape(.capsule)
-                    .accessibilityHint(.notificationsVoiceStartPartyHint)
+                    .accessibilityHint(DeviceWording.startPartyHint)
                     if store.voice.startedParty != nil {
                         stopButton(.rejoinParty) {
                             voiceHandoff = .voiceMute
@@ -869,11 +915,12 @@ struct PSNAlertsPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let status = phase.status {
+            // Each row keeps its own identity in both sections: giving every row of your own party the same
+            // empty one confused which member's Mute was which, so focus moving up to one was lost on iOS. Only
+            // one section shows a voice chat's members at a time, so the ids never meet.
             ForEach(status.members) { member in
                 voiceMember(member, mutable: PSNAlertsFeature.isLive(phase))
-                    .id(scrollID.map { _ in
-                        Self.memberRowID(member.id)
-                    })
+                    .id(Self.memberRowID(member.id))
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -1023,7 +1070,7 @@ struct PSNAlertsPanel: View {
                 return String(localized: .notificationsVoiceNoteJoining)
             }
         case .live:
-            return String(localized: .notificationsVoiceNoteLive)
+            return String(localized: DeviceWording.voiceLive)
         case .leaving:
             return String(localized: .notificationsVoiceNoteLeaving)
         case .off, .ended:
@@ -1064,7 +1111,7 @@ struct PSNAlertsPanel: View {
     static func problemNote(_ problem: PartyVoiceProblem) -> LocalizedStringResource {
         switch problem {
         case .unavailable:
-            .notificationsVoiceProblemUnavailable
+            DeviceWording.voiceUnavailable
         case .signedOut:
             .notificationsVoiceProblemSignedOut
         case .microphoneDenied:
