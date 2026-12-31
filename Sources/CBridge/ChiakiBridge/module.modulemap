@@ -14,6 +14,7 @@ module ChiakiBridge {
     header "../../../lib/bridge/include/chiaki_bridge/play.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/kakusan.hpp"
     header "../../../lib/bridge/include/chiaki_bridge/stream_facts.hpp"
+    header "../../../lib/bridge/include/chiaki_bridge/audio_session.h"
     requires cplusplus
     link "ChiakiRegistration"
     export *

@@ -137,6 +137,8 @@ private func run(
                             }
                             try? await Task.sleep(for: .milliseconds(500))
                         }
+                        // Given up: the session is no longer held as a call for audio that never started
+                        audio.stop()
                     }
                     audioStarted = true
                 }

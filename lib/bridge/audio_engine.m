@@ -4,12 +4,14 @@
 #import <CoreAudio/CoreAudio.h>
 #endif
 
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "audio.h"
+#include "chiaki_bridge/audio_session.h"
 
 typedef struct {
   nx_audio* audio;
@@ -131,6 +133,8 @@ static AudioObjectID output_device_named(const char *wanted) {
   BOOL _closed;
   /// Set while playback waits for an output that is not ready; a timed retry is pending.
   BOOL _waitingForOutput;
+  /// Whether the stream counts as a user of the shared audio session (iPhone and iPad).
+  BOOL _holdsSession;
   NSUInteger _retries;
   BOOL _retryScheduled;
   /// Advances whenever playback starts, so a retry timer left from an earlier wait does nothing.
@@ -275,33 +279,34 @@ static AudioObjectID output_device_named(const char *wanted) {
 - (BOOL)prepareSession {
 #if TARGET_OS_IOS || TARGET_OS_TV || TARGET_OS_VISION
   AVAudioSession *session = AVAudioSession.sharedInstance;
-  NSError *error = nil;
-  AVAudioSessionCategoryOptions options =
-      AVAudioSessionCategoryOptionMixWithOthers |
-      AVAudioSessionCategoryOptionDuckOthers;
-  if (![session setCategory:AVAudioSessionCategoryPlayback
-                       mode:AVAudioSessionModeDefault
-                    options:options
-                      error:&error]) {
-    [self log:NX_LOG_ERROR
-        message:[NSString stringWithFormat:@"Audio session category failed: %@",
-                                           error.localizedDescription]];
+  // Set for every use running, party voice's included, rather than for the stream alone
+  if (!nx_audio_session_begin(NX_AUDIO_SESSION_STREAM_SOUND)) {
+    nx_audio_session_end(NX_AUDIO_SESSION_STREAM_SOUND);
+    [self log:NX_LOG_ERROR message:@"Audio session activation failed"];
     return NO;
   }
+  _holdsSession = YES;
+  [self log:NX_LOG_INFO
+      message:[NSString stringWithFormat:@"Audio session: %@, mode %@",
+                                         session.category, session.mode]];
+  [self requestChannels];
+#endif
+  return YES;
+}
+
+/// Asks the session for as many output channels as the stream has. Asked again on every restart, as the
+/// session's setting moves with party voice: a call allows fewer, and a surround stream that started in
+/// one gets its channels back once the party ends.
+- (void)requestChannels {
+#if TARGET_OS_IOS || TARGET_OS_TV || TARGET_OS_VISION
+  AVAudioSession *session = AVAudioSession.sharedInstance;
   [session setSupportsMultichannelContent:YES error:nil];
-  if (![session setActive:YES error:&error]) {
-    [self log:NX_LOG_ERROR
-        message:[NSString stringWithFormat:@"Audio session activation failed: %@",
-                                           error.localizedDescription]];
-    return NO;
-  }
   NSInteger wanted = MIN((NSInteger)_render->channels,
                          session.maximumOutputNumberOfChannels);
   if (wanted > session.outputNumberOfChannels) {
     [session setPreferredOutputNumberOfChannels:wanted error:nil];
   }
 #endif
-  return YES;
 }
 
 /// Connects the mixer to the output in the output's current format and starts the engine.
@@ -469,6 +474,7 @@ static AudioObjectID output_device_named(const char *wanted) {
     [self log:NX_LOG_INFO message:@"Audio output changed; restarting playback"];
   }
   [_engine stop];
+  [self requestChannels];
   [self startEngine];
 }
 
@@ -482,10 +488,10 @@ static AudioObjectID output_device_named(const char *wanted) {
     [self->_engine stop];
   });
 #if TARGET_OS_IOS || TARGET_OS_TV || TARGET_OS_VISION
-  [AVAudioSession.sharedInstance
-        setActive:NO
-      withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-            error:nil];
+  if (_holdsSession) {
+    _holdsSession = NO;
+    nx_audio_session_end(NX_AUDIO_SESSION_STREAM_SOUND);
+  }
 #endif
 }
 
@@ -494,6 +500,83 @@ static AudioObjectID output_device_named(const char *wanted) {
 }
 
 @end
+
+#if TARGET_OS_IOS || TARGET_OS_TV || TARGET_OS_VISION
+/// How many of each use run, guarded by session_lock with every change to the session, so the setting
+/// always matches the uses counted.
+static unsigned session_uses[3];
+static pthread_mutex_t session_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/// Sets the session for the uses running. Party voice records and plays as a call, which the stream's sound
+/// plays in as well; the stream's microphone records alongside the stream's own mixing playback; the stream's
+/// sound alone is plain playback. Called with session_lock held.
+static BOOL apply_session_uses(void) {
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  const AVAudioSessionCategoryOptions mixing =
+      AVAudioSessionCategoryOptionMixWithOthers |
+      AVAudioSessionCategoryOptionDuckOthers;
+  NSError *error = nil;
+  if (session_uses[NX_AUDIO_SESSION_PARTY_VOICE] > 0) {
+    return [session setCategory:AVAudioSessionCategoryPlayAndRecord
+                           mode:AVAudioSessionModeVoiceChat
+                        options:AVAudioSessionCategoryOptionAllowBluetoothHFP |
+                                AVAudioSessionCategoryOptionDefaultToSpeaker
+                          error:&error];
+  }
+  if (session_uses[NX_AUDIO_SESSION_STREAM_MICROPHONE] > 0) {
+    return [session setCategory:AVAudioSessionCategoryPlayAndRecord
+                           mode:AVAudioSessionModeDefault
+                        options:mixing |
+                                AVAudioSessionCategoryOptionDefaultToSpeaker |
+                                AVAudioSessionCategoryOptionAllowBluetoothA2DP
+                          error:&error];
+  }
+  if (session_uses[NX_AUDIO_SESSION_STREAM_SOUND] > 0) {
+    return [session setCategory:AVAudioSessionCategoryPlayback
+                           mode:AVAudioSessionModeDefault
+                        options:mixing
+                          error:&error];
+  }
+  return YES;
+}
+#endif
+
+bool nx_audio_session_begin(nx_audio_session_use use) {
+#if TARGET_OS_IOS || TARGET_OS_TV || TARGET_OS_VISION
+  pthread_mutex_lock(&session_lock);
+  session_uses[use]++;
+  // A setting iOS refuses is no reason to stay silent: the use runs in whatever the session has
+  apply_session_uses();
+  const BOOL active = [AVAudioSession.sharedInstance setActive:YES error:nil];
+  pthread_mutex_unlock(&session_lock);
+  return active;
+#else
+  (void)use;
+  return true;
+#endif
+}
+
+void nx_audio_session_end(nx_audio_session_use use) {
+#if TARGET_OS_IOS || TARGET_OS_TV || TARGET_OS_VISION
+  pthread_mutex_lock(&session_lock);
+  if (session_uses[use] > 0) {
+    session_uses[use]--;
+  }
+  const unsigned left = session_uses[0] + session_uses[1] + session_uses[2];
+  if (left > 0) {
+    apply_session_uses();
+  } else {
+    // Switching it off stops every engine playing through it, so only once nothing uses it
+    [AVAudioSession.sharedInstance
+          setActive:NO
+        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+              error:nil];
+  }
+  pthread_mutex_unlock(&session_lock);
+#else
+  (void)use;
+#endif
+}
 
 static void *engine_open(nx_audio *audio, uint32_t channels,
                          uint32_t sample_rate, const char *device, float gain,

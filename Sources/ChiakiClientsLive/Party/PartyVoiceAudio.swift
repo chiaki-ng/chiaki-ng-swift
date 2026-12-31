@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import ChiakiBridge
 import Foundation
 
 /// The audio of one voice visit: the voice-processed microphone, cut into 20 ms mono blocks at 48 kHz, and a
@@ -29,6 +30,8 @@ final class PartyVoiceAudio: @unchecked Sendable {
     private var pending = [Int16]()
     private var playback = [Float]()
     private var running = false
+    /// Whether party voice counts as a use of the audio session it shares with the stream on iPhone and iPad.
+    private var holdsSession = false
 
     /// Creates a stopped engine, or returns `nil` when the voice format cannot be made.
     init?() {
@@ -65,13 +68,12 @@ final class PartyVoiceAudio: @unchecked Sendable {
     /// - Returns: Whether the engine started.
     func start(send: @escaping @Sendable (UnsafeBufferPointer<Int16>) -> Void) -> Bool {
         #if os(iOS)
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(
-                .playAndRecord,
-                mode: .voiceChat,
-                options: [.allowBluetoothHFP, .defaultToSpeaker]
-            )
-            try? session.setActive(true)
+            // Set up as a call, for the stream's sound too, in the one place the session is set; a retry after
+            // a failed start is still the one use
+            if !holdsSession {
+                holdsSession = true
+                _ = nx_audio_session_begin(NX_AUDIO_SESSION_PARTY_VOICE)
+            }
         #endif
         let input = engine.inputNode
         try? input.setVoiceProcessingEnabled(true)
@@ -111,14 +113,16 @@ final class PartyVoiceAudio: @unchecked Sendable {
         engine.attach(source)
         engine.connect(source, to: engine.mainMixerNode, format: voiceFormat)
         engine.prepare()
+        // A failed start keeps the session set up as a call: a retry follows at once, and ending the use
+        // in between would switch the stream's sound away and back each time. stop() ends it.
         do {
             try engine.start()
         } catch {
-            stop()
+            tearDown()
             return false
         }
         guard engine.isRunning else {
-            stop()
+            tearDown()
             return false
         }
         observer = NotificationCenter.default.addObserver(
@@ -160,8 +164,20 @@ final class PartyVoiceAudio: @unchecked Sendable {
         }
     }
 
-    /// Stops the microphone and the player.
+    /// Stops the microphone and the player, and gives the audio session back.
     func stop() {
+        tearDown()
+        #if os(iOS)
+            // The session goes back to what the stream needs, or off when nothing else uses it
+            if holdsSession {
+                holdsSession = false
+                nx_audio_session_end(NX_AUDIO_SESSION_PARTY_VOICE)
+            }
+        #endif
+    }
+
+    /// Stops the microphone and the player, keeping the audio session set up for party voice.
+    private func tearDown() {
         lock.lock()
         running = false
         playback.removeAll()
@@ -182,9 +198,6 @@ final class PartyVoiceAudio: @unchecked Sendable {
         }
         source = nil
         try? engine.inputNode.setVoiceProcessingEnabled(false)
-        #if os(iOS)
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        #endif
     }
 
     private func render(_ list: UnsafeMutablePointer<AudioBufferList>, frames: AVAudioFrameCount) {

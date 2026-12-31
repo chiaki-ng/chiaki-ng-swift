@@ -1,6 +1,9 @@
 import AVFoundation
 import AudioToolbox
 import enum ChiakiBridge.chiaki_bridge
+import func ChiakiBridge.nx_audio_session_begin
+import func ChiakiBridge.nx_audio_session_end
+import var ChiakiBridge.NX_AUDIO_SESSION_STREAM_MICROPHONE
 import enum ChiakiBridge.libchiaking
 import ChiakiClients
 import ChiakiClientsLive
@@ -639,72 +642,20 @@ extension MicrophoneCapture {
         }
     }
 
-    #if os(iOS)
-        /// The stream's own audio session settings, kept while the microphone has the session recording so they
-        /// are put back when it closes; `nil` when the microphone did not change the session. Touched only on
-        /// `audioQueue`.
-        nonisolated(unsafe) private static var streamSession: (
-            category: AVAudioSession.Category,
-            mode: AVAudioSession.Mode,
-            options: AVAudioSession.CategoryOptions
-        )?
-
-        /// The microphone engines open or opening, so overlapping opens keep the stream's settings until the last
-        /// one closes. Touched only on `audioQueue`.
-        nonisolated(unsafe) private static var recorders = 0
-    #endif
-
     /// Lets the audio session record while the microphone is open on iPhone and iPad, where the stream's playback
-    /// category has no input, and puts the stream's own settings back when it closes.
-    ///
-    /// The stream keeps mixing with and ducking other audio, and plays on the speaker or on Bluetooth headphones
-    /// in full quality, with the device's own microphone. A session something else already records with, such as
-    /// party voice, is left as it is. Closing never activates the session, so a stream that already ended does not
-    /// wake it. Called only on `audioQueue`.
+    /// has no input. The session is shared with the stream's sound and party voice and set in one place for all of
+    /// them, so the microphone only says when it opens and closes; a session party voice already records with stays
+    /// as it is. Called only on `audioQueue`.
     ///
     /// - Parameter allowed: Whether the microphone is opening.
     private nonisolated static func allowRecording(_ allowed: Bool) {
         #if os(iOS)
-            let session = AVAudioSession.sharedInstance()
-            do {
-                if allowed {
-                    recorders += 1
-                    guard recorders == 1 else {
-                        return
-                    }
-                    guard session.category != .playAndRecord else {
-                        streamSession = nil
-                        return
-                    }
-                    let stream = (
-                        category: session.category,
-                        mode: session.mode,
-                        options: session.categoryOptions
-                    )
-                    let shared = stream.options.intersection([.mixWithOthers, .duckOthers])
-                    try session.setCategory(.playAndRecord, mode: .default,
-                                            options: shared.union([.defaultToSpeaker, .allowBluetoothA2DP]))
-                    streamSession = stream
-                    try session.setActive(true)
-                } else {
-                    guard recorders > 0 else {
-                        return
-                    }
-                    recorders -= 1
-                    guard recorders == 0, let stream = streamSession else {
-                        return
-                    }
-                    streamSession = nil
-                    guard session.category == .playAndRecord, session.mode == .default else {
-                        return
-                    }
-                    try session.setCategory(stream.category, mode: stream.mode, options: stream.options)
+            if allowed {
+                if !nx_audio_session_begin(NX_AUDIO_SESSION_STREAM_MICROPHONE) {
+                    report(.warning, "Microphone: the audio session could not be switched on")
                 }
-            } catch {
-                let task = allowed
-                    ? "record"
-                    : "stop recording"
-                report(.warning, "Microphone: the audio session could not \(task): \(error)")
+            } else {
+                nx_audio_session_end(NX_AUDIO_SESSION_STREAM_MICROPHONE)
             }
         #endif
     }
