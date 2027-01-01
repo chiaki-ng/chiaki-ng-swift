@@ -77,6 +77,8 @@ struct PSNAlertsPanel: View {
     var consoles: [PSNAlertsFeature.PartyConsole] = []
     /// The game invitation entries whose game the account can play in the cloud, which offer Play in the cloud.
     var cloudPlayable: Set<String> = []
+    /// Whether the page sits in a scroll view of its own, as it does on an iPhone or iPad.
+    var pageScrolls = Self.pageScrollsByDefault
     /// Closes the panel.
     let close: () -> Void
     @MenuFocusState private var focus: Focus?
@@ -168,17 +170,32 @@ struct PSNAlertsPanel: View {
         }
     }
 
-    /// The panel's own page, in one scroll view that scrolls only when the page is taller than its room, as it is
-    /// on an iPhone held sideways once a party shows.
-    private var alerts: some View {
-        ContentHeight {
-            ScrollView(.vertical) {
-                alertsPage
-                    .padding(Self.focusRoom)
+    /// Whether the page scrolls on this system: on an iPhone or iPad, whose popover offers only the room it has.
+    /// A Mac popover offers its page any height, and a page scroll view there kept the height it had before a
+    /// party started, so it scrolled short of the switches at the bottom; the Mac page grows instead.
+    static var pageScrollsByDefault: Bool {
+        #if os(iOS)
+            true
+        #else
+            false
+        #endif
+    }
+
+    /// The panel's own page. Where the page scrolls, it sits in one scroll view that scrolls only when the page is
+    /// taller than its room, as it is on an iPhone held sideways once a party shows.
+    @ViewBuilder private var alerts: some View {
+        if pageScrolls {
+            ContentHeight {
+                ScrollView(.vertical) {
+                    alertsPage
+                        .padding(Self.focusRoom)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .padding(-Self.focusRoom)
+        } else {
+            alertsPage
         }
-        .padding(-Self.focusRoom)
     }
 
     private var alertsPage: some View {

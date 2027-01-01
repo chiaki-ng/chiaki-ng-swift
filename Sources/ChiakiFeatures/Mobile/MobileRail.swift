@@ -95,16 +95,17 @@ struct MobileRail: View {
         )
     }
 
+    /// The arrow edge that opens the notifications panel away from the screen edge the rail is docked to.
     private var arrowEdge: Edge {
         switch edge {
         case .left:
-            .leading
+            .popover(opening: .trailing)
         case .right:
-            .trailing
+            .popover(opening: .leading)
         case .top:
-            .top
+            .popover(opening: .bottom)
         case .bottom:
-            .bottom
+            .popover(opening: .top)
         }
     }
 

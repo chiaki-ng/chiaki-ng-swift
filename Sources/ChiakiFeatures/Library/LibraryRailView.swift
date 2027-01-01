@@ -154,16 +154,17 @@ struct LibraryRailView<AccountSheet: View, AlertsPanel: View>: View {
         return Self.collapsedWidth(for: layout) - 20
     }
 
+    /// The arrow edge that opens the rail's popovers away from the screen edge the rail is docked to.
     private var popoverEdge: Edge {
         switch rail.edge {
         case .top:
-            .bottom
+            .popover(opening: .bottom)
         case .left:
-            .trailing
+            .popover(opening: .trailing)
         case .right:
-            .leading
+            .popover(opening: .leading)
         case .bottom:
-            .top
+            .popover(opening: .top)
         }
     }
 

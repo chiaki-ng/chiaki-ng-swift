@@ -182,7 +182,7 @@ struct LibraryHeaderBar: View {
                     }
                 }
             ),
-            arrowEdge: .bottom
+            arrowEdge: .popover(opening: .bottom)
         ) {
             PSNAlertsPanel(
                 store: store.scope(state: \.alerts, action: \.alerts),

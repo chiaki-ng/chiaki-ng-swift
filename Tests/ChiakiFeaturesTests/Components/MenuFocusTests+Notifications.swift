@@ -1061,12 +1061,13 @@ extension MenuFocusTests {
     }
 
     /// On a screen as short as an iPhone held sideways, the panel scrolls, and a member's Mute above the voice
-    /// chat's own controls is still reached and pressed.
+    /// chat's own controls is still reached and pressed. The page scrolls as it does on an iPhone, whatever system
+    /// runs the test.
     @Test func aMemberOfAStartedPartyIsMutedWithTheControllerOnAShortScreen() async {
         let script = MutedMembers([guest("42", "Host"), guest("43", "Guest")])
         let store = memberMutePanel(script, invited: false)
         let harness = MenuFocusHarness(width: 600, height: 380) { _ in
-            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store) {
+            MenuFocusHostingView(rootView: PSNAlertsPanel(store: store, pageScrolls: true) {
             })
         }
         defer {
