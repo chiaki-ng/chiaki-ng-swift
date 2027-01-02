@@ -1,4 +1,4 @@
-# chiaki-ng Privacy Policy
+# chiaki-ng for Apple Privacy Policy
 
 Effective 16 December 2026.
 
