@@ -2,7 +2,7 @@
   <img src="Assets/Images/Branding/chiaking-apple.svg" alt="chiaki-ng" width="420">
 </p>
 
-<h1 align="center">chiaki-ng-swift</h1>
+<h1 align="center">chiaki-ng for Apple</h1>
 
 
 ## Requirements

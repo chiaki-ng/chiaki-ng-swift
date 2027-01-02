@@ -55,7 +55,7 @@ import Testing
         #expect(AboutReducer.Link.discord.url.absoluteString == "https://discord.gg/tAMbRuwXDH")
         #expect(AboutReducer.Link.leadMaintainer.url.absoluteString == "https://github.com/streetpea")
         #expect(AboutReducer.Link.privacyPolicy.url.absoluteString
-            == "https://github.com/chiaki-ng/chiaki-ng-swift/blob/main/PRIVACY.md")
+            == "https://github.com/chiaki-ng/chiaki-ng-apple/blob/main/PRIVACY.md")
     }
 }
 

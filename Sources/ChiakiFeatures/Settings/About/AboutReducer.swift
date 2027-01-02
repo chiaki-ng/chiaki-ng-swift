@@ -48,7 +48,7 @@ import Foundation
             case .leadMaintainer:
                 URL(string: "https://github.com/streetpea")!
             case .privacyPolicy:
-                URL(string: "https://github.com/chiaki-ng/chiaki-ng-swift/blob/main/PRIVACY.md")!
+                URL(string: "https://github.com/chiaki-ng/chiaki-ng-apple/blob/main/PRIVACY.md")!
             }
         }
     }

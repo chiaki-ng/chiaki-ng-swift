@@ -59,4 +59,4 @@ If this policy changes, the new version will be published here with a new effect
 
 ## Contact
 
-Questions about this policy can be asked through the project's GitHub issues at https://github.com/chiaki-ng/chiaki-ng-swift/issues or by email to streetpea@proton.me.
+Questions about this policy can be asked through the project's GitHub issues at https://github.com/chiaki-ng/chiaki-ng-apple/issues or by email to streetpea@proton.me.
